@@ -1,0 +1,24 @@
+modules:
+  jira:globalPage:
+    - key: friction-radar-page
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      title: Team Friction Radar
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/e754a280-98a5-474d-bb8c-6d41f6e760c8
