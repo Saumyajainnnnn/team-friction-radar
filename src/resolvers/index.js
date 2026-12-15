@@ -35,7 +35,7 @@ function waitingDays(histories, label, created) {
   return Math.floor((Date.now() - since) / 86400000);
 }
 
-resolver.define('getFriction', async () => {
+export const getFriction = async () => {
   const statuses = await jira(route`/rest/api/3/status`);
   const done = new Set(
     statuses.filter((s) => s.statusCategory.key === 'done').map((s) => s.id)
@@ -127,8 +127,9 @@ resolver.define('getFriction', async () => {
     });
   }
 
-  return { scanned: issues.length, findings };
-});
+    return { scanned: issues.length, findings };
+};
+resolver.define('getFriction', getFriction);
 
 resolver.define('sendReminder', async ({ payload }) => {
   await post(route`/rest/api/3/issue/${payload.target}/comment`, {
