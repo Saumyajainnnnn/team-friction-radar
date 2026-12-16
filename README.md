@@ -34,3 +34,4 @@ forge tunnel
 - Use the `forge install` command when you want to install the app on a new site.
 - Once the app is installed on a site, the site picks up the new app changes you deploy without needing to rerun the install command.
 
+[Confluence and Teamwork Graph setup](INTEGRATIONS.md)

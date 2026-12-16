@@ -1,3 +1,4 @@
+import History from './main-ui-kit/History';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Inline, Link, SectionMessage, Stack, Text,
@@ -24,7 +25,7 @@ const Reminder = ({ item }) => {
   );
 };
 
-const App = () => {
+const Radar = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -58,4 +59,9 @@ const App = () => {
   );
 };
 
-ForgeReconciler.render(<App />);
+ForgeReconciler.render(
+  <Stack space="space.300">
+    <Radar />
+    <History />
+  </Stack>
+);
