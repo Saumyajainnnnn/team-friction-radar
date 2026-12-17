@@ -14,9 +14,13 @@
  */
 import api, { route } from '@forge/api';
 
-// Small helper: call a Jira REST API as the current user and parse the JSON.
-async function jira(path, options) {
-  const res = await api.asUser().requestJira(path, options);
+// Small helper: call a Jira REST API and parse the JSON.
+// By default we call as the current user (.asUser()), so Jira checks what
+// that person may see. Background jobs such as event triggers have no user,
+// so they pass asApp = true and must limit the search themselves.
+async function jira(path, options, asApp = false) {
+  const requester = asApp ? api.asApp() : api.asUser();
+  const res = await requester.requestJira(path, options);
   if (!res.ok) throw new Error(`Jira returned ${res.status}`);
   return res.json();
 }
@@ -64,8 +68,12 @@ const clip = (text, max = 400) => {
  * touched for 60 days, or labelled parked, stalled or cancelled.
  * Each keyword is searched separately and results are ranked by how many
  * keywords they match, so one weak word does not flood the results.
+ *
+ * Optional third argument (used by the "seen before" trigger):
+ *   project - only search this project key
+ *   asApp   - call Jira as the app instead of the current user
  */
-export async function findPastWork(query, excludeKey) {
+export async function findPastWork(query, excludeKey, { project, asApp = false } = {}) {
   const words = keywords(query);
   if (!words.length) return { query, matches: [], note: 'No useful keywords in the question.' };
 
@@ -73,6 +81,9 @@ export async function findPastWork(query, excludeKey) {
   for (const word of words) {
     let jql = `text ~ "${word}*" AND (statusCategory = Done OR updated <= -60d OR labels in (parked, stalled, cancelled))`;
     if (excludeKey) jql += ` AND key != ${excludeKey}`;
+    // Searching as the app sees everything, so stay inside one project and
+    // skip items protected by an issue security level.
+    if (project) jql += ` AND project = ${project} AND level IS EMPTY`;
     const { issues = [] } = await jira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -81,7 +92,7 @@ export async function findPastWork(query, excludeKey) {
         fields: ['summary', 'status', 'resolution', 'assignee', 'issuetype', 'updated', 'labels'],
         maxResults: 20,
       }),
-    });
+    }, asApp);
     for (const issue of issues) {
       (hits[issue.key] ||= { issue, score: 0 }).score += 1;
     }
