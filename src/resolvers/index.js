@@ -1,5 +1,6 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
+import { getForecast } from '../forecast';
 
 const resolver = new Resolver();
 const MIN_WAIT_DAYS = 0; // testing value; set to 2 before submitting
@@ -133,6 +134,9 @@ export const getFriction = async () => {
   return { scanned: issues.length, findings };
 };
 resolver.define('getFriction', getFriction);
+
+// Blocker forecast section of the Radar page (see src/forecast.js).
+resolver.define('getForecast', getForecast);
 
 resolver.define('sendReminder', async ({ payload }) => {
   await post(route`/rest/api/3/issue/${payload.target}/comment`, {

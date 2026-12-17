@@ -1,6 +1,7 @@
 import { overview } from './main-ui-kit/historyData';
 import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
+import Forecast from './main-ui-kit/Forecast';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, Heading, Inline, Link, ProgressBar, Stack, Strong, Text,
@@ -85,6 +86,7 @@ const Radar = () => {
 ForgeReconciler.render(
   <Stack space="space.300">
     <Radar />
+    <Forecast />
     <History />
   </Stack>
 );
