@@ -73,3 +73,56 @@ test('uses the curated pull request connection without a saved key', () => {
   const rows = contributions({ data: { requests: { edges: [{node}] } } });
   assert.deepEqual(rows, [{ title: node.title, author: 'Alex', url: node.url, reviews: [] }]);
 });
+import { decision, historyFor, overview } from './src/frontend/main-ui-kit/historyData.js';
+
+function pageRecord(lines, creator) {
+  const content = lines.map(text => ({type:'paragraph', content:[{type:'text',text}]}));
+  return {id:'7',body:{atlas_doc_format:{value:JSON.stringify({type:'doc',content})}},
+    history:{createdBy:creator}};
+}
+
+test('extracts historical evidence without naming inactive users', () => {
+  const example = pageRecord(['Fictional case study for Team Friction Radar', 'Cancelled',
+    'The supplier doubled prices. Keep the current system. Check costs first.',
+    'Reason category · Priority changed'], {type:'known',accountStatus:'inactive',displayName:'Former author'});
+  const result = decision(example);
+  assert.equal(result.confidence, 'High');
+  assert.equal(result.reason, 'Priority changed');
+  assert.equal(result.lesson, 'Check costs first.');
+  assert.equal(result.evidence, 'The supplier doubled prices. Keep the current system.');
+  assert.equal(result.author, undefined);
+});
+
+test('does not guess from unrelated text or conflicting outcomes', () => {
+  assert.equal(decision(pageRecord(['Cancelled','Completed'])).confidence, 'Low');
+  assert.equal(decision(pageRecord(['Outcome: Deferred'])).confidence, 'Medium');
+  const result = decision(pageRecord(['The proposal might be cancelled.'], {type:'known',displayName:'Sam'}));
+  assert.equal(result.outcome, undefined);
+  assert.equal(result.reason, undefined);
+  assert.equal(result.author, 'Sam');
+});
+
+test('loads only ranked page IDs and keeps links on detail failure', async () => {
+  const items = [{key:'A-1',summary:'Login provider migration'}];
+  const search = async () => ({_links:{base:'https://example.atlassian.net/wiki'},results:[
+    {content:{id:'7',title:'Login provider'}},{content:{id:'9',title:'Unrelated'}}
+  ]});
+  let query;
+  const rows = await historyFor(items, search, async cql => {
+    query = cql;
+    return {results:[pageRecord(['Completed','Reason: Funding approved','Lesson: Check budget.'])]};
+  });
+  assert.equal(query,'type = page AND id in (7)');
+  assert.equal(rows[0].confidence,'High');
+  const denied = await historyFor(items, search, async () => { throw new Error('403'); });
+  assert.equal(denied[0].url, rows[0].url);
+  assert.equal(denied[0].unavailable,true);
+  assert.equal(denied[0].reason,undefined);
+});
+
+test('dashboard counts overlapping work only once and sorts by reach', () => {
+  const item = {key:'K-1'};
+  const result = overview([{items:[item,item]},{items:[item,{key:'K-2'}]}]);
+  assert.equal(result.affected,2);
+  assert.deepEqual(result.groups.map(g=>g.count),[2,1]);
+});

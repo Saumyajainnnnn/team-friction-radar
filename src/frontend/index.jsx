@@ -1,8 +1,9 @@
+import { overview } from './main-ui-kit/historyData';
 import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Button, Inline, Link, SectionMessage, Stack, Text,
+  Box, Button, Heading, Inline, Link, ProgressBar, Stack, Strong, Text,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -37,15 +38,35 @@ const Radar = () => {
   if (error) return <Text>Could not scan Jira: {error}</Text>;
   if (!data) return <Text>Scanning your work items...</Text>;
 
+  const { affected, groups } = overview(data.findings);
+  const metrics = [
+    ['Work items scanned', data.scanned],
+    ['Items affected', affected],
+    ['Recurring patterns', groups.length]
+  ];
   return (
-    <Stack space="space.200">
-      <Text>
-        {data.findings.length} friction points found in {data.scanned} work items
-      </Text>
-      {data.findings.map((f) => (
-        <SectionMessage key={f.title} title={f.title} appearance="warning">
-          <Stack space="space.100">
-            <Text>Suggested fix: {f.fix}</Text>
+    <Stack space="space.300">
+      <Inline space="space.150" shouldWrap>
+        {metrics.map(([label, value]) => <Box key={label} padding="space.200" backgroundColor="color.background.discovery">
+          <Heading size="large">{String(value)}</Heading>
+          <Text>{label}</Text>
+        </Box>)}
+      </Inline>
+      {!groups.length ? <Text>No recurring friction found in recently updated work.</Text> :
+        <Stack space="space.100">
+          <Heading size="small">Share of scanned work by pattern</Heading>
+          {groups.map(group => <Stack key={group.title} space="space.050">
+            <Text>{group.title} ({Math.round(100 * group.count / data.scanned)}%)</Text>
+            <ProgressBar value={group.count / data.scanned} ariaLabel={group.title} />
+          </Stack>)}
+          <Text>Items can appear in several patterns. Each counts once in the affected total.</Text>
+        </Stack>}
+      {groups.length > 0 && <Text>Historical confidence reflects recorded outcomes, reasons and lessons. Check the linked source before applying a past decision.</Text>}
+      {groups.map((f) => (
+        <Box key={f.title} padding="space.200" backgroundColor="color.background.neutral.subtle">
+          <Stack space="space.150">
+            <Heading size="medium">{f.title}</Heading>
+            <Text><Strong>Suggested fix</Strong> {f.fix}</Text>
             {f.items.map((item) => (
               <Inline key={item.key + item.target} space="space.100" alignBlock="center">
                 <Link href={`/browse/${item.key}`} openNewTab>{item.key}</Link>
@@ -55,7 +76,7 @@ const Radar = () => {
             ))}
             <RelatedPages items={f.items} />
           </Stack>
-        </SectionMessage>
+        </Box>
       ))}
     </Stack>
   );

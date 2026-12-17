@@ -70,7 +70,7 @@ export function findingSearch(items) {
   const clauses = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a))
     .slice(0, 12).map(word => 'title ~ "' + word + '"');
   const cql = 'type = page AND (' + clauses.join(' OR ') + ') ORDER BY lastmodified DESC';
-  return { topics, path: '/wiki/rest/api/search?limit=50&cql=' + encodeURIComponent(cql) };
+  return { topics, cql, path: '/wiki/rest/api/search?limit=50&cql=' + encodeURIComponent(cql) };
 }
 
 export function rankPages(topics, candidates) {

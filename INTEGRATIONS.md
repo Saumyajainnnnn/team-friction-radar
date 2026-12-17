@@ -1,8 +1,7 @@
 # Team Friction Radar
 
 This local Forge UI Kit implementation adds source discovery to Team Friction Radar.
-It does not infer outcomes, persist content or rank people. All requests use
-the signed-in viewer through Forge Bridge.
+It does not infer outcomes, persist content or rank people. UI Kit uses Forge Bridge and the Rovo action calls Atlassian APIs as the viewer.
 
 ## Confluence
 
@@ -21,6 +20,26 @@ Radar searches visible Confluence page titles for each finding. It compares
 words from individual issue summaries and displays up to three matches with
 the issue key and matching terms. A title match suggests a related source.
 Check the page before drawing conclusions about earlier decisions.
+
+## Historical evidence
+
+Record a decision in separate Confluence paragraphs. For example:
+
+- Outcome: Cancelled
+- Reason: The supplier doubled the quoted price.
+- Lesson: Confirm pricing before the next pilot.
+
+The dashboard reads explicit fields from the visible page. The demo template
+also supports a standalone outcome heading and a final recommendation sentence.
+High confidence means all three decision fields are present. Medium means the
+outcome or reason is present. Low means neither is clear. These labels describe
+the completeness of a historical record, not the cause of a current blocker.
+The original author, when visible, is a contact for context.
+
+The dashboard counts distinct Jira keys per finding and across the entire scan.
+The Rovo action looks up history for the three largest findings. Try asking
+"Which current blockers have earlier decisions? Cite the pages and lessons."
+Verify the response against source links with a viewer who can access the records.
 
 ## Teamwork Graph
 

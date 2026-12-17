@@ -85,7 +85,7 @@ export const getFriction = async () => {
           key,
           summary: fields.summary,
           target: key,
-          evidence: `Waiting ${days} days, ${owners[key]}`,
+          evidence: `Waiting ${days} ${days === 1 ? 'day' : 'days'}, ${owners[key]}`,
           message: `Reminder: this is still waiting for ${WAITING[label][0]}. Who can move it forward?`,
         });
       }
@@ -130,7 +130,7 @@ export const getFriction = async () => {
     });
   }
 
-    return { scanned: issues.length, findings };
+  return { scanned: issues.length, findings };
 };
 resolver.define('getFriction', getFriction);
 
