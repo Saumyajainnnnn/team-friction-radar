@@ -9,6 +9,7 @@ import api, { route } from '@forge/api';
 import { getFriction } from './resolvers';
 import { historyFor, overview } from './frontend/main-ui-kit/historyData';
 import { findPastWork, explainOutcome } from './history';
+import { assessRisk } from './insights';
 
 // Bound the number of viewer-scoped calls per action. A missing Confluence
 // connection must never prevent Rovo from explaining current Jira findings.
@@ -42,3 +43,6 @@ export const findPast = async (payload) => findPastWork(payload?.topic, payload?
 
 // Action: explain-outcome -> evidence for why one past item ended and who to ask.
 export const explain = async (payload) => explainOutcome(String(payload?.key || '').trim().toUpperCase());
+
+// Action: assess-risk -> pre-mortem: how similar past efforts ended and why.
+export const risk = async (payload) => assessRisk(payload?.topic);
