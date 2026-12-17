@@ -24,6 +24,17 @@ modules:
           type: string
           required: false
           description: Project key the person asks about.
+  jira:projectPage:
+    - key: radar-contributions
+      resource: contributions
+      render: native
+      title: Code contributions
+  jira:issuePanel:
+    - key: jira-issue-panel
+      resource: radar-history
+      render: native
+      title: Seen before
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   jira:globalPage:
     - key: friction-radar-page
       resource: main
@@ -39,11 +50,23 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.jsx
+  - key: contributions
+    path: src/frontend/main-ui-kit/contributions.jsx
+  - key: radar-history
+    path: src/frontend/main-ui-kit/jira-issue-panel.jsx
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - search:confluence
+    - read:graph:issue:jira
+    - read:graph:pull-request:external
 app:
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   runtime:
     name: nodejs24.x
     memoryMB: 256
