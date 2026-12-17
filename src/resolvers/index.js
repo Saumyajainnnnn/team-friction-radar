@@ -1,6 +1,7 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { getForecast } from '../forecast';
+import { getTrendCost } from '../trend';
 
 const resolver = new Resolver();
 const MIN_WAIT_DAYS = 0; // testing value; set to 2 before submitting
@@ -137,6 +138,9 @@ resolver.define('getFriction', getFriction);
 
 // Blocker forecast section of the Radar page (see src/forecast.js).
 resolver.define('getForecast', getForecast);
+
+// Friction trend & cost section of the Radar page (see src/trend.js).
+resolver.define('getTrendCost', getTrendCost);
 
 resolver.define('sendReminder', async ({ payload }) => {
   await post(route`/rest/api/3/issue/${payload.target}/comment`, {
