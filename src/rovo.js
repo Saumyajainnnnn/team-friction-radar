@@ -1,6 +1,14 @@
-﻿import api, { route } from '@forge/api';
+/*
+ * rovo.js
+ *
+ * Functions behind the Rovo agent actions declared in manifest.yml.
+ * Rovo calls each function with the action inputs as properties of the
+ * first argument (for example payload.topic).
+ */
+import api, { route } from '@forge/api';
 import { getFriction } from './resolvers';
 import { historyFor, overview } from './frontend/main-ui-kit/historyData';
+import { findPastWork, explainOutcome } from './history';
 
 // Bound the number of viewer-scoped calls per action. A missing Confluence
 // connection must never prevent Rovo from explaining current Jira findings.
@@ -10,6 +18,8 @@ async function read(path) {
   return result.json();
 }
 
+// Action: get-friction -> current blockers, waiting and reopened work,
+// enriched with related Confluence history for the top three findings.
 export const run = async () => {
   const scan = await getFriction();
   const { groups } = overview(scan.findings);
@@ -26,3 +36,9 @@ export const run = async () => {
   }));
   return { ...scan, findings };
 };
+
+// Action: find-past-work -> similar finished, cancelled or stalled work.
+export const findPast = async (payload) => findPastWork(payload?.topic, payload?.excludeKey);
+
+// Action: explain-outcome -> evidence for why one past item ended and who to ask.
+export const explain = async (payload) => explainOutcome(String(payload?.key || '').trim().toUpperCase());
