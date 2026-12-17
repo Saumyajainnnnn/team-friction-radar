@@ -28,16 +28,48 @@ test('omit pending reviewers, unsafe URLs and duplicate graph results', () => {
     {approvalStatus:'UNAPPROVED',user:{displayName:'Bo'}},
     {approvalStatus:'NEEDSWORK',user:{displayName:'Cal'}}
   ]};
-  const nodes = [{data},{data},{data:{url:'javascript:bad'}}];
-  const node = {columns:[{key:'requests',value:{nodes}}]};
-  const rows = contributions({data:{customQuery:{edges:[{node}]}}});
+  const edges = [{node:data},{node:data},{node:null},{node:{url:'javascript:bad'}}];
+  const rows = contributions({data:{requests:{edges}}});
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0].reviews, ['Ana (approved)', 'Cal (requested changes)']);
 });
 
 test('distinguish empty results from denied or malformed responses', () => {
-  const data = {customQuery:{edges:[]}};
+  const data = {requests:{edges:[]}};
   assert.deepEqual(contributions({data}), []);
   assert.throws(() => contributions({data,errors:[{}]}));
   assert.throws(() => contributions({}));
+});
+
+import { findingSearch, rankPages } from './src/frontend/main-ui-kit/evidence.js';
+
+test('matching ignores demo labels and requires evidence from a single issue', () => {
+  const { topics } = findingSearch([
+    {key:'A-1',summary:'[Radar demo] Approve login provider callback'},
+    {key:'A-2',summary:'Review profile export'}
+  ]);
+  const good = {url:'1', title:'Login provider migration'};
+  const result = rankPages(topics, [
+    {url:'2',title:'[Radar demo] Approval request'},
+    {url:'3',title:'Login export'}, good, good,
+    {url:'4',title:'Login provider callback contract'}
+  ]);
+  assert.deepEqual(result.map(page => page.url), ['4','1']);
+  assert.equal(result[0].key, 'A-1');
+});
+
+test('short topics skip search and CQL operators cannot change the query', () => {
+  assert.equal(findingSearch([{summary:'[Radar demo] Approve login'}]), null);
+  const {path} = findingSearch([{summary:'Login " OR provider'}]);
+  assert.equal(decodeURIComponent(path.split('cql=')[1]),
+    'type = page AND (title ~ "login" OR title ~ "provider") ORDER BY lastmodified DESC');
+});
+import { query } from './src/frontend/main-ui-kit/graph.js';
+
+test('uses the curated pull request connection without a saved key', () => {
+  assert.match(query, /requests:\s*jiraWorkItemLinkedExternalPullRequests\(id: \$id, first: 25\)/);
+  assert.doesNotMatch(query, /queryKey|customQuery/);
+  const node = { title: 'Gateway callback', author: { displayName: 'Alex' }, url: 'https://example.org/pr/7' };
+  const rows = contributions({ data: { requests: { edges: [{node}] } } });
+  assert.deepEqual(rows, [{ title: node.title, author: 'Alex', url: node.url, reviews: [] }]);
 });

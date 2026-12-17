@@ -1,31 +1,20 @@
-// Register the Cypher in INTEGRATIONS.md against this app. A query key identifies
-// a saved traversal. It is not an API token or a permission grant.
-export const queryKey = '';
-
+﻿// Atlassian maintains this traversal. The alias keeps the UI independent
+// of the field name, and the issue ARI is always passed as a variable.
 export const query = `
-  query Radar_LinkedPullRequests($queryKey: String!, $queryParams: CypherRequestParams) {
-    customQuery(queryKey: $queryKey, queryParams: $queryParams, first: 25) {
+  query Radar_LinkedPullRequests($id: ID!) {
+    requests: jiraWorkItemLinkedExternalPullRequests(id: $id, first: 25) {
       edges {
         node {
-          columns {
-            key
-            value {
-              ... on CypherQueryResultListNode {
-                nodes {
-                  data {
-                    ... on ExternalPullRequest {
-                      displayName
-                      url
-                      author { displayName }
-                      reviewers { approvalStatus user { displayName } }
-                    }
-                  }
-                }
-              }
-            }
+          ... on ExternalPullRequest {
+            title
+            displayName
+            url
+            author { displayName }
+            reviewers { approvalStatus user { displayName } }
           }
         }
       }
+      pageInfo { hasNextPage }
     }
   }
 `;

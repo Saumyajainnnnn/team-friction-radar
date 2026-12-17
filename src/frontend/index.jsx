@@ -1,3 +1,4 @@
+import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
@@ -52,6 +53,7 @@ const Radar = () => {
                 <Reminder item={item} />
               </Inline>
             ))}
+            <RelatedPages items={f.items} />
           </Stack>
         </SectionMessage>
       ))}

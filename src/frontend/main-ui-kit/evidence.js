@@ -28,27 +28,64 @@ export function pages(results, site) {
 }
 
 export function contributions(response) {
-  const edges = response.data?.customQuery?.edges;
+  const edges = response.data?.requests?.edges;
   if (response.errors?.length || !Array.isArray(edges)) throw new Error('Graph query failed');
   const requests = new Map();
-  for (const edge of edges) {
-    const column = edge.node.columns.find(item => item.key === 'requests');
-    if (!Array.isArray(column?.value?.nodes)) throw new Error('Unexpected query shape');
-    for (const { data } of column.value.nodes) {
-      if (!data || !/^https:\/\/[^/\s]+\//i.test(data.url)) continue;
-      // A requested review alone is not evidence that someone reviewed code.
-      const reviews = (data.reviewers || []).flatMap(review => {
-        const name = review?.user?.displayName;
-        if (!name) return [];
-        if (review.approvalStatus === 'APPROVED') return [name + ' (approved)'];
-        if (review.approvalStatus === 'NEEDSWORK') return [name + ' (requested changes)'];
-        return [];
-      });
-      requests.set(data.url, {
-        title: data.displayName || 'Pull request', url: data.url,
-        author: data.author?.displayName || 'Author unavailable', reviews
-      });
-    }
+  for (const { node: data } of edges) {
+    if (!data || !/^https:\/\/[^/\s]+\//i.test(data.url)) continue;
+    // A requested review alone is not evidence that someone reviewed code.
+    const reviews = (data.reviewers || []).flatMap(review => {
+      const name = review?.user?.displayName;
+      if (!name) return [];
+      if (review.approvalStatus === 'APPROVED') return [name + ' (approved)'];
+      if (review.approvalStatus === 'NEEDSWORK') return [name + ' (requested changes)'];
+      return [];
+    });
+    requests.set(data.url, {
+      title: data.title || data.displayName || 'Pull request', url: data.url,
+      author: data.author?.displayName || 'Author unavailable', reviews
+    });
   }
   return [...requests.values()];
+}
+
+// Search only titles. Strip common workflow words and demo prefixes so
+// unrelated records cannot match just because both are approval requests.
+const generic = new Set('approve approval review confirm choose decide enable fix resume task issue update needs waiting blocked request please add new test demo radar'.split(' '));
+
+function topicWords(text) {
+  return keywords(text.replace(/\[radar demo\]/gi, '')).filter(word => !generic.has(word));
+}
+
+export function findingSearch(items) {
+  const topics = items.map(item => ({ key: item.key, words: topicWords(item.summary || '') }))
+    .filter(topic => topic.words.length >= 2);
+  if (!topics.length) return null;
+
+  // Bound each request even for large findings. Prefer recurring terms.
+  const counts = new Map();
+  for (const { words } of topics) {
+    for (const word of words) counts.set(word, (counts.get(word) || 0) + 1);
+  }
+  const clauses = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a))
+    .slice(0, 12).map(word => 'title ~ "' + word + '"');
+  const cql = 'type = page AND (' + clauses.join(' OR ') + ') ORDER BY lastmodified DESC';
+  return { topics, path: '/wiki/rest/api/search?limit=50&cql=' + encodeURIComponent(cql) };
+}
+
+export function rankPages(topics, candidates) {
+  // Score each issue separately. Two unrelated one-word matches across
+  // different issues are insufficient evidence for a recommendation.
+  const ranked = new Map();
+  for (const page of candidates) {
+    const title = new Set(topicWords(page.title));
+    for (const { key, words } of topics) {
+      const shared = words.filter(word => title.has(word));
+      if (shared.length < 2 || shared.length < Math.min(words.length, title.size) / 2) continue;
+      if ((ranked.get(page.url)?.shared.length || 0) < shared.length) {
+        ranked.set(page.url, { ...page, key, shared });
+      }
+    }
+  }
+  return [...ranked.values()].sort((a, b) => b.shared.length - a.shared.length).slice(0, 3);
 }

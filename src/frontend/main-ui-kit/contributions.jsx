@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import ForgeReconciler, { Heading, Link, LoadingButton, Select, Stack, Text } from '@forge/react';
 import { requestJira, requestTeamworkGraph, view } from '@forge/bridge';
-import { query, queryKey } from './graph';
+import { query } from './graph';
 import { contributions } from './evidence';
 
 function Contributions() {
@@ -12,7 +12,7 @@ function Contributions() {
   const [message, setMessage] = useState('');
 
   // Bound the picker to recent visible work in the current project. Only
-  // the selected Jira issue's ARI is sent to the saved graph query.
+  // the selected Jira issue's ARI is sent to the curated graph query.
   async function loadProject() {
     setBusy(true);
     setMessage('');
@@ -45,18 +45,15 @@ function Contributions() {
     setRows([]);
     setMessage('');
     if (!item) return;
-    if (!queryKey) {
-      setMessage('Setup required. Register the linked pull request query and configure its key in graph.js.');
-      return;
-    }
     setBusy(true);
     try {
-      const result = await requestTeamworkGraph(query, { queryKey, queryParams: { id: item.value } });
+      const result = await requestTeamworkGraph(query, { id: item.value });
       const requests = contributions(result);
       setRows(requests);
+      if (result.data.requests.pageInfo?.hasNextPage) setMessage('Showing the first 25 linked pull requests.');
       if (!requests.length) setMessage('No visible linked pull requests. Check connector coverage and graph permissions.');
     } catch {
-      setMessage('Teamwork Graph lookup failed. Check the registered query and access, then retry.');
+      setMessage('Teamwork Graph lookup failed. Check your graph access, then retry.');
     } finally {
       setBusy(false);
     }
