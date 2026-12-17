@@ -1,10 +1,9 @@
 /*
  * trend.js
  *
- * "Friction trend & cost" for the Radar page:
- *   - Trend: are we getting better or worse? (last 8 weeks)
- *   - Cost:  how many team-days is friction costing right now, and which
- *            cause is the most expensive?
+ * "Friction trend" for the Radar page: are we getting better or worse?
+ * It counts how many work items were held up at the end of each of the
+ * last 8 weeks (waiting labels, blocked by another project, reopened).
  *
  * Instead of saving snapshots every week, we REBUILD the past from Jira's
  * own change history (the changelog). That means:
@@ -17,7 +16,7 @@
  */
 import api, { route } from '@forge/api';
 import { labelWait, linkAddedAt } from './forecastMath';
-import { currentCost, trendSummary, weeklyTrend } from './trendMath';
+import { trendSummary, weeklyTrend } from './trendMath';
 
 // Same waiting labels the Radar already understands.
 const WAIT_LABELS = {
@@ -117,12 +116,11 @@ async function collectEpisodes() {
 
 /*
  * Resolver entry point used by the Radar page.
- * Returns { weeks, summary, total, causes }.
+ * Returns { weeks, summary }.
  */
-export async function getTrendCost() {
+export async function getTrend() {
   const now = new Date().toISOString();
   const episodes = await collectEpisodes();
   const weeks = weeklyTrend(episodes, now, 8);
-  const { total, causes } = currentCost(episodes, now);
-  return { weeks, summary: trendSummary(weeks), total, causes: causes.slice(0, 5) };
+  return { weeks, summary: trendSummary(weeks) };
 }

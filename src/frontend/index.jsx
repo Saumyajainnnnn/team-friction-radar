@@ -2,7 +2,7 @@ import { overview } from './main-ui-kit/historyData';
 import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
 import Forecast from './main-ui-kit/Forecast';
-import TrendCost from './main-ui-kit/TrendCost';
+import Trend from './main-ui-kit/Trend';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, Heading, Inline, Link, ProgressBar, Stack, Strong, Text,
@@ -88,7 +88,7 @@ ForgeReconciler.render(
   <Stack space="space.300">
     <Radar />
     <Forecast />
-    <TrendCost />
+    <Trend />
     <History />
   </Stack>
 );

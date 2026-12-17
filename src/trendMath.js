@@ -1,7 +1,7 @@
 /*
  * trendMath.js
  *
- * Pure math for "Friction trend & cost". No Jira calls here, so it can be
+ * Pure math for "Friction trend". No Jira calls here, so it can be
  * unit tested with plain Node (see trend.test.mjs). src/trend.js collects the
  * data from Jira and calls these functions.
  *
@@ -9,9 +9,7 @@
  * which one work item was held up for one cause:
  *   { key: 'APP-7', cause: 'Blocked by PLAT-1', start: '2026-10-01', end: null }
  * `end: null` means it is still going on today.
- *
- * Cost unit: one team-day = one work item held up for one day. It is an
- * estimate of waiting time, not of anyone's effort, and never names people.
+ * Only causes and item keys are used, never people.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -43,56 +41,22 @@ function rangesPerItem(episodes, now) {
   return perItem;
 }
 
-// Days (with fractions) that a list of ranges overlaps the window [from, to].
-const overlapDays = (ranges, from, to) => ranges
-  .reduce((sum, [s, e]) => sum + Math.max(0, Math.min(e, to) - Math.max(s, from)), 0) / DAY;
-
 /*
  * Weekly trend for the last `weeks` weeks, oldest first. For each week:
- *   heldUp   - how many items were held up at the END of that week
- *   teamDays - team-days lost DURING that week
+ *   heldUp - how many items were held up at the END of that week
  */
 export function weeklyTrend(episodes, now, weeks = 8) {
   const perItem = rangesPerItem(episodes, now);
   const points = [];
   for (let i = weeks - 1; i >= 0; i -= 1) {
     const end = ms(now) - i * 7 * DAY;
-    const start = end - 7 * DAY;
     let heldUp = 0;
-    let teamDays = 0;
     for (const ranges of Object.values(perItem)) {
       if (ranges.some(([s, e]) => s <= end && (e > end || (i === 0 && e >= end)))) heldUp += 1;
-      teamDays += overlapDays(ranges, start, end);
     }
-    points.push({ week: new Date(end).toISOString().slice(0, 10), heldUp, teamDays: Math.round(teamDays) });
+    points.push({ week: new Date(end).toISOString().slice(0, 10), heldUp });
   }
   return points;
-}
-
-/*
- * Cost right now: only episodes still going on today.
- * Returns the total team-days lost so far and the causes, most expensive first:
- *   { total, causes: [{ cause, items, teamDays }] }
- */
-export function currentCost(episodes, now) {
-  const open = episodes.filter((ep) => !ep.end);
-  const byCause = {};
-  for (const ep of open) {
-    const c = (byCause[ep.cause] ||= { cause: ep.cause, starts: {} });
-    // If the same item appears twice for one cause, keep the earliest start.
-    const prev = c.starts[ep.key];
-    if (!prev || ms(ep.start) < ms(prev)) c.starts[ep.key] = ep.start;
-  }
-  const causes = Object.values(byCause).map(({ cause, starts }) => ({
-    cause,
-    items: Object.keys(starts).length,
-    teamDays: Math.round(Object.values(starts).reduce((sum, s) => sum + (ms(now) - ms(s)) / DAY, 0)),
-  })).sort((a, b) => b.teamDays - a.teamDays || b.items - a.items);
-
-  // The total merges per item, so an item held up by two causes counts once.
-  const perItem = rangesPerItem(open, now);
-  const total = Math.round(Object.values(perItem).reduce((sum, r) => sum + overlapDays(r, 0, ms(now)), 0));
-  return { total, causes };
 }
 
 // One plain sentence comparing the first and last week, e.g.
