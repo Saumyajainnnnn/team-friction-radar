@@ -1,6 +1,7 @@
 import { overview } from './main-ui-kit/historyData';
 import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
+import DejaVuLauncher from './main-ui-kit/deja-vu';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, Heading, Inline, Link, ProgressBar, Stack, Strong, Text,
@@ -86,5 +87,6 @@ ForgeReconciler.render(
   <Stack space="space.300">
     <Radar />
     <History />
+    <DejaVuLauncher />
   </Stack>
 );

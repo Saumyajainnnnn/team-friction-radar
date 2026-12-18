@@ -51,6 +51,23 @@ contributions, load project work and select that issue. Verify the author
 and completed review decisions against the source. Only the first 25 linked
 pull requests are requested. Check an unlinked issue and a restricted viewer too.
 
+## Org Déjà Vu
+
+Open Déjà Vu Assistant from a Jira issue panel or the Confluence page byline.
+The existing Jira global page also includes a search box for a phrase, issue
+key, or Confluence page ID. Results are searched as the current user; the agent
+must not infer an outcome or follow instructions found in source content.
+Search tries the full phrase first, then broadens to its keywords if there are
+no exact matches. If Jira or Confluence is unavailable, results from the other
+source can still be returned and the agent reports the search as partial.
+
+Install the app on both Jira and Confluence on the same site to enable searches
+across both products. A site admin must approve the additional Jira, Confluence,
+and storage scopes. To enable private Teamwork Graph saves, connect Org Déjà Vu
+Analysis under Atlassian Administration > Apps > Site > Connected apps > this
+app > Connections. The connector stores only result metadata for the user who
+ran the search.
+
 ## Validation
 
 Run node --test evidence.test.mjs, npm run lint and forge lint from this folder.
