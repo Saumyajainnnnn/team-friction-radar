@@ -50,3 +50,6 @@ Thumbs.db
 
 
 /.forge/
+
+# Keep the separately versioned feature source out of this repository; its integrated code lives under src/.
+/Org-D-j-Vu/
