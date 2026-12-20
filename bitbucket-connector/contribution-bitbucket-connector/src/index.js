@@ -44,11 +44,105 @@ function parseRequestBody(request) {
     }
 }
 
+function getCanonicalPullRequestUrl(pullRequest, record) {
+    const href = pullRequest?.links?.html?.href;
+    if (typeof href !== 'string') {
+        throw new Error('Bitbucket did not return a pull-request HTML URL.');
+    }
+
+    let url;
+    try {
+        url = new URL(href);
+    } catch (error) {
+        if (error instanceof TypeError) {
+            throw new Error('Bitbucket returned an invalid pull-request HTML URL.');
+        }
+        throw error;
+    }
+
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    let workspace;
+    let repoSlug;
+    try {
+        workspace = decodeURIComponent(pathParts[0] || '');
+        repoSlug = decodeURIComponent(pathParts[1] || '');
+    } catch (error) {
+        if (error instanceof URIError) {
+            throw new Error('Bitbucket returned a pull-request URL with invalid path encoding.');
+        }
+        throw error;
+    }
+
+    if (
+        url.protocol !== 'https:' ||
+        url.hostname.toLowerCase() !== 'bitbucket.org' ||
+        pathParts.length < 4 ||
+        pathParts[2] !== 'pull-requests' ||
+        pathParts[3] !== String(record.pullRequestId) ||
+        !BITBUCKET_SLUG_PATTERN.test(workspace) ||
+        !BITBUCKET_SLUG_PATTERN.test(repoSlug) ||
+        BITBUCKET_UUID_PATTERN.test(workspace) ||
+        BITBUCKET_UUID_PATTERN.test(repoSlug)
+    ) {
+        throw new Error('Bitbucket returned a non-canonical pull-request URL.');
+    }
+
+    return url.href;
+}
+
+async function fetchCanonicalPullRequestUrl(record) {
+    const identity = {
+        workspace: record.workspace,
+        repoSlug: record.repoSlug,
+        pullRequestId: record.pullRequestId
+    };
+    const requestPath = route`/2.0/repositories/${record.workspace}/${record.repoSlug}/pullrequests/${record.pullRequestId}`;
+    console.info('Looking up canonical Bitbucket pull-request URL.', identity);
+    let response;
+    try {
+        response = await api.asApp().requestBitbucket(requestPath);
+    } catch (error) {
+        console.error('Bitbucket pull-request URL request threw an error.', {
+            ...identity,
+            error: error.message
+        });
+        throw error;
+    }
+    if (!response.ok) {
+        console.error('Bitbucket pull-request URL lookup failed.', {
+            ...identity,
+            status: response.status
+        });
+        throw new Error(
+            `Bitbucket returned ${response.status} while resolving the pull-request URL.`
+        );
+    }
+
+    const pullRequest = await response.json();
+    const href = pullRequest?.links?.html?.href || null;
+    try {
+        const canonicalUrl = getCanonicalPullRequestUrl(pullRequest, record);
+        console.info('Resolved canonical Bitbucket pull-request URL.', {
+            ...identity,
+            canonicalUrl
+        });
+        return canonicalUrl;
+    } catch (error) {
+        console.error('Bitbucket returned an unusable pull-request URL.', {
+            ...identity,
+            returnedUrl: href,
+            error: error.message
+        });
+        throw error;
+    }
+}
+
 async function fetchDiffstat(record) {
     if (!isValidIdentity(record)) {
         throw new Error('Invalid Bitbucket repository or pull request identity.');
     }
 
+    const canonicalUrl = await fetchCanonicalPullRequestUrl(record);
     let requestPath = route`/2.0/repositories/${record.workspace}/${record.repoSlug}/pullrequests/${record.pullRequestId}/diffstat`;
     const changedFiles = [];
 
@@ -69,6 +163,7 @@ async function fetchDiffstat(record) {
 
     return {
         ...record,
+        canonicalUrl,
         success: true,
         changedFiles
     };
@@ -155,10 +250,17 @@ async function backfill(request) {
             try {
                 results.push(await fetchDiffstat(record));
             } catch (error) {
+                const message = String(error.message || 'Diffstat fetch failed').slice(0, 300);
+                console.error('Bitbucket pull-request enrichment failed.', {
+                    workspace: record.workspace,
+                    repoSlug: record.repoSlug,
+                    pullRequestId: record.pullRequestId,
+                    error: message
+                });
                 results.push({
                     ...record,
                     success: false,
-                    error: String(error.message || 'Diffstat fetch failed').slice(0, 300)
+                    error: message
                 });
             }
         }
@@ -182,3 +284,4 @@ async function backfill(request) {
 
 exports.run = run;
 exports.backfill = backfill;
+exports.getCanonicalPullRequestUrl = getCanonicalPullRequestUrl;

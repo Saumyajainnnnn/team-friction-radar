@@ -37,7 +37,7 @@ const hasBackfillJob = job => Boolean(
 function repositoryLabel(pullRequest) {
   const { workspace, repoSlug } = pullRequest;
   if (!workspace || !repoSlug) return 'Repository details unavailable';
-  if (uuidIdentifier(workspace) && uuidIdentifier(repoSlug)) return 'Bitbucket repository';
+  if (uuidIdentifier(workspace) || uuidIdentifier(repoSlug)) return 'Bitbucket repository';
   return `${workspace}/${repoSlug}`;
 }
 
@@ -75,7 +75,7 @@ function getPullRequestUrl(pullRequest) {
     throw error;
   }
 
-  if (uuidIdentifier(workspace) && uuidIdentifier(repoSlug)) return null;
+  if (uuidIdentifier(workspace) || uuidIdentifier(repoSlug)) return null;
   return url.href;
 }
 
@@ -102,12 +102,6 @@ function displayStatus(status) {
     .replace(/_/g, ' ')
     .toLowerCase()
     .replace(/\b[a-z]/g, character => character.toUpperCase());
-}
-
-function formatUpdatedAt(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleString();
 }
 
 function readBackfillStatus(response) {
@@ -408,10 +402,12 @@ function App() {
   async function runBackfill(retryFailed, initialJob = backfillJob) {
     setBackfillBusy(true);
     setBackfillError('');
+    let activeStep = 'starting contribution refresh';
 
     try {
       let job = hasBackfillJob(initialJob) ? initialJob : null;
       if (!job || ['complete', 'dismissed'].includes(job.status)) {
+        activeStep = 'starting the refresh job';
         job = await invoke('startContributionBackfill');
         if (!hasBackfillJob(job)) {
           throw new Error('Backfill start returned an incomplete job record.');
@@ -420,6 +416,7 @@ function App() {
       }
 
       if (!job.discoveryComplete) {
+        activeStep = 'loading linked pull requests';
         let cursor = null;
         let done = false;
         while (!done) {
@@ -443,6 +440,7 @@ function App() {
 
       let cursor = null;
       let consistencyPasses = 0;
+      activeStep = 'refreshing contribution details';
       while (true) {
         const result = await invoke('processContributionBackfillBatch', {
           jobId: job.jobId,
@@ -473,34 +471,26 @@ function App() {
         break;
       }
     } catch (error) {
-      setBackfillError(error.message);
+      console.error('Contribution refresh failed.', {
+        step: activeStep,
+        error: error.message
+      });
+      const failureMessage = `${activeStep}: ${error.message}`;
+      setBackfillError(failureMessage);
       try {
         setBackfillJob(readBackfillStatus(
           await invoke('getContributionBackfillStatus')
         ));
       } catch (statusError) {
-        setBackfillError(`${error.message} (${statusError.message})`);
+        console.error('Could not read contribution refresh status.', {
+          error: statusError.message
+        });
+        setBackfillError(`${failureMessage} (status lookup: ${statusError.message})`);
       }
     } finally {
       setBackfillBusy(false);
     }
     await loadAllIssues();
-  }
-
-  async function dismissBackfill() {
-    if (!hasBackfillJob(backfillJob)) return;
-    setBackfillBusy(true);
-    setBackfillError('');
-    try {
-      const job = await invoke('dismissContributionBackfill', {
-        jobId: backfillJob.jobId
-      });
-      setBackfillJob(job);
-    } catch (error) {
-      setBackfillError(error.message);
-    } finally {
-      setBackfillBusy(false);
-    }
   }
 
   const normalizedSearch = search.trim().toLowerCase();
@@ -547,27 +537,9 @@ function App() {
   );
   const areaOptions = areas.map(area => ({ label: area.name, value: area.name }));
   const maxAreaPullRequests = Math.max(1, ...areas.map(area => area.pullRequestCount));
-  const backfillIsComplete = backfillJob?.status === 'complete';
   const backfillHasFailures = backfillJob?.status === 'completed_with_failures';
   const backfillIsActive = backfillBusy ||
     ['discovering', 'processing'].includes(backfillJob?.status);
-  const backfillIsFinished = backfillIsComplete || backfillHasFailures;
-  const backfillStatus = hasBackfillJob(backfillJob)
-    ? displayStatus(backfillJob.status)
-    : backfillError
-      ? 'Needs attention'
-      : 'Not started';
-  const progressTotal = Number(backfillJob?.discoveredCount) || 0;
-  const progressDone = (Number(backfillJob?.processedCount) || 0) +
-    (Number(backfillJob?.failedCount) || 0);
-  const backfillProgress = backfillIsFinished
-    ? 1
-    : progressTotal > 0
-      ? Math.min(progressDone / progressTotal, 1)
-      : 0;
-  const backfillUpdatedAt = formatUpdatedAt(
-    backfillJob?.updatedAt || backfillJob?.completedAt || backfillJob?.createdAt
-  );
   const metricValue = value => issueError ? `${value} partial` : value;
   const tableHead = {
     cells: [
@@ -684,14 +656,9 @@ function App() {
     return (
       <Box padding="space.300">
         <Stack space="space.200">
-          <Heading size="large">Contribution Explorer</Heading>
           <Inline space="space.100">
             <Spinner />
-            <Text>
-              {backfillBusy && hasBackfillJob(backfillJob)
-                ? `Collecting historical pull requests: ${backfillJob.processedCount || 0} of ${backfillJob.discoveredCount || 0} processed...`
-                : 'Loading project work items and historical pull-request details...'}
-            </Text>
+            <Text>Loading project contributions...</Text>
           </Inline>
         </Stack>
       </Box>
@@ -727,82 +694,6 @@ function App() {
             Historical contributions do not necessarily indicate current ownership. Assigned reviewers are not necessarily approvers.
           </Text>
         </SectionMessage>
-
-        <Box
-          backgroundColor="color.background.neutral"
-          padding="space.200"
-        >
-          <Stack space="space.100">
-            <Inline space="space.200" alignBlock="center">
-              <Stack space="space.050">
-                <Inline space="space.100" alignBlock="center">
-                  <Heading size="small">Historical data</Heading>
-                  <Lozenge
-                    appearance={
-                      backfillIsComplete
-                        ? 'success'
-                        : backfillHasFailures || backfillError
-                          ? 'warning'
-                          : backfillIsActive
-                            ? 'inprogress'
-                            : 'neutral'
-                    }
-                  >
-                    {backfillStatus}
-                  </Lozenge>
-                </Inline>
-                {hasBackfillJob(backfillJob) && (
-                  <Text>
-                    {backfillJob.processedCount || 0} processed / {backfillJob.discoveredCount || 0} discovered / {backfillJob.failedCount || 0} failed
-                  </Text>
-                )}
-              </Stack>
-
-              <Inline space="space.100">
-                {(!hasBackfillJob(backfillJob) || backfillJob.status === 'dismissed') && (
-                  <Button
-                    onClick={() => runBackfill(false, backfillJob)}
-                    isDisabled={backfillBusy}
-                  >
-                    {backfillBusy ? 'Starting...' : 'Start backfill'}
-                  </Button>
-                )}
-                {backfillIsActive && !backfillBusy && (
-                  <Button onClick={() => runBackfill(false, backfillJob)}>
-                    Resume backfill
-                  </Button>
-                )}
-                {backfillHasFailures && (
-                  <Button
-                    onClick={() => runBackfill(true, backfillJob)}
-                    isDisabled={backfillBusy}
-                  >
-                    {backfillBusy ? 'Retrying...' : 'Retry failed items'}
-                  </Button>
-                )}
-                {hasBackfillJob(backfillJob) && backfillIsFinished && (
-                  <Button onClick={dismissBackfill} isDisabled={backfillBusy}>
-                    Dismiss finished job
-                  </Button>
-                )}
-              </Inline>
-            </Inline>
-
-            {hasBackfillJob(backfillJob) && (
-              <ProgressBar
-                ariaLabel="Historical pull-request collection progress"
-                isIndeterminate={backfillIsActive && !backfillJob.discoveryComplete}
-                value={backfillProgress}
-              />
-            )}
-            {backfillUpdatedAt && <Text>Last updated {backfillUpdatedAt}</Text>}
-            {(backfillError || backfillJob?.lastError) && (
-              <SectionMessage title="Backfill needs attention" appearance="error">
-                <Text>{backfillError || backfillJob.lastError}</Text>
-              </SectionMessage>
-            )}
-          </Stack>
-        </Box>
 
         <Inline space="space.200">
           <Box
@@ -905,6 +796,18 @@ function App() {
             <Text>
               Showing {filteredPullRequests.length} of {pullRequests.length} pull requests
             </Text>
+            <Button
+              onClick={() => runBackfill(backfillHasFailures, backfillJob)}
+              isDisabled={backfillBusy || loadingIssues}
+            >
+              {backfillBusy || loadingIssues
+                ? 'Refreshing...'
+                : backfillHasFailures
+                  ? 'Retry refresh'
+                  : backfillIsActive
+                    ? 'Resume refresh'
+                    : 'Refresh contributions'}
+            </Button>
             {filtersActive && (
               <Button
                 onClick={() => {
@@ -947,6 +850,13 @@ function App() {
               />
             </Stack>
           </Inline>
+          {(backfillError || backfillJob?.lastError) && (
+            <SectionMessage title="Contribution refresh needs attention" appearance="error">
+              <Text>
+                Some contribution data could not be refreshed: {backfillError || backfillJob.lastError}
+              </Text>
+            </SectionMessage>
+          )}
         </Stack>
 
         <Stack space="space.200">

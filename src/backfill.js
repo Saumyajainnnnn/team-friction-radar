@@ -19,7 +19,8 @@ const LOCK_PREFIX = 'backfill#lock#';
 const JOB_TTL = { unit: 'DAYS', value: 30 };
 const LOCK_TTL = { unit: 'MINUTES', value: 3 };
 const DISCOVERY_PAGE_SIZE = 10;
-const PROCESSING_BATCH_SIZE = 5;
+// Keep each Bitbucket request within the Forge invocation time limit.
+const PROCESSING_BATCH_SIZE = 1;
 
 function assertJobId(jobId) {
   if (typeof jobId !== 'string' || !/^[0-9a-f-]{36}$/i.test(jobId)) {
@@ -249,6 +250,11 @@ async function requestBitbucketBackfill(job, records) {
   const secret = process.env.BITBUCKET_WEBHOOK_SECRET;
 
   if (!url || !secret) {
+    console.error('Bitbucket backfill webtrigger is not configured.', {
+      hasUrl: Boolean(url),
+      hasSecret: Boolean(secret),
+      jobId: job.jobId
+    });
     throw new Error(
       'Configure BITBUCKET_BACKFILL_WEBTRIGGER_URL and BITBUCKET_WEBHOOK_SECRET.'
     );
@@ -264,27 +270,47 @@ async function requestBitbucketBackfill(job, records) {
     throw new Error('The Bitbucket backfill web trigger URL must use HTTPS.');
   }
 
-  const response = await fetch(parsedUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${secret}`
-    },
-    body: JSON.stringify({
-      jobId: job.jobId,
-      records: records.map(record => ({
-        pullRequestId: record.pullRequestId,
-        workspace: record.workspace,
-        repoSlug: record.repoSlug,
-        graphRepositoryId: record.graphRepositoryId,
-        title: record.title,
-        url: record.url
-      }))
-    })
+  console.info('Calling Bitbucket backfill webtrigger.', {
+    host: parsedUrl.hostname,
+    jobId: job.jobId,
+    batchSize: records.length
   });
+  let response;
+  try {
+    response = await fetch(parsedUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secret}`
+      },
+      body: JSON.stringify({
+        jobId: job.jobId,
+        records: records.map(record => ({
+          pullRequestId: record.pullRequestId,
+          workspace: record.workspace,
+          repoSlug: record.repoSlug,
+          graphRepositoryId: record.graphRepositoryId,
+          title: record.title,
+          url: record.url
+        }))
+      })
+    });
+  } catch (error) {
+    console.error('Bitbucket backfill webtrigger request failed.', {
+      host: parsedUrl.hostname,
+      jobId: job.jobId,
+      error: error.message
+    });
+    throw error;
+  }
 
   const responseText = await response.text();
   if (!response.ok) {
+    console.error('Bitbucket backfill webtrigger returned an error.', {
+      host: parsedUrl.hostname,
+      jobId: job.jobId,
+      status: response.status
+    });
     throw new Error(`Bitbucket backfill returned ${response.status}.`);
   }
 
@@ -298,6 +324,14 @@ async function requestBitbucketBackfill(job, records) {
     throw new Error('Bitbucket backfill response did not contain results.');
   }
 
+  console.info('Received Bitbucket backfill results.', {
+    jobId: job.jobId,
+    requested: records.length,
+    returned: result.results.length,
+    canonicalUrls: result.results.filter(item => (
+      typeof item.canonicalUrl === 'string'
+    )).length
+  });
   return result.results;
 }
 
@@ -305,9 +339,8 @@ async function processRecords(job, records) {
   const candidates = [];
 
   for (const record of records) {
-    if (record.status === 'complete') continue;
     const stored = await getPullRequestData(record);
-    if (stored?.diffstatStatus === 'complete') {
+    if (stored?.diffstatStatus === 'complete' && stored.canonicalUrl) {
       await updatePullRequestStatus(job, record, 'complete');
     } else {
       candidates.push(record);
@@ -336,12 +369,24 @@ async function processRecords(job, records) {
 
   for (const candidate of candidates) {
     const result = resultsByKey.get(getPullRequestStorageKey(candidate));
-    if (!result?.success || !Array.isArray(result.changedFiles)) {
+    if (
+      !result?.success ||
+      !Array.isArray(result.changedFiles) ||
+      typeof result.canonicalUrl !== 'string'
+    ) {
+      const errorMessage = result?.error ||
+        'Bitbucket did not return diffstat and a canonical pull-request URL.';
+      console.error('Contribution backfill could not enrich a pull request.', {
+        workspace: candidate.workspace,
+        repoSlug: candidate.repoSlug,
+        pullRequestId: candidate.pullRequestId,
+        error: errorMessage
+      });
       await updatePullRequestStatus(
         job,
         candidate,
         'failed',
-        result?.error || 'No successful diffstat result was returned.'
+        errorMessage
       );
       continue;
     }
@@ -353,6 +398,7 @@ async function processRecords(job, records) {
       graphRepositoryId: candidate.graphRepositoryId,
       title: candidate.title,
       url: candidate.url,
+      canonicalUrl: result.canonicalUrl,
       changedFiles: result.changedFiles,
       repositoryUuid: result.repositoryUuid || null
     });
@@ -501,13 +547,24 @@ async function processBackfillBatch(context, payload = {}) {
       .where('key', WhereConditions.beginsWith(getJobPullRequestPrefix(jobId)))
       .limit(PROCESSING_BATCH_SIZE);
     const page = await (cursor ? query.cursor(cursor) : query).getMany();
-    const records = page.results
-      .map(result => result.value)
-      .filter(record => (
-        record.status !== 'complete' &&
-        (record.status !== 'failed' || includeFailed)
-      ));
+    const records = [];
+    for (const result of page.results) {
+      const record = result.value;
+      if (record.status === 'failed' && !includeFailed) continue;
+      if (record.status === 'complete') {
+        const stored = await getPullRequestData(record);
+        if (stored?.canonicalUrl) continue;
+      }
+      records.push(record);
+    }
 
+    console.info('Prepared Bitbucket backfill batch.', {
+      jobId,
+      pageRecordCount: page.results.length,
+      eligibleRecordCount: records.length,
+      retryFailed: includeFailed,
+      hasNextPage: Boolean(page.nextCursor)
+    });
     await processRecords(job, records);
     await saveJob(job);
 

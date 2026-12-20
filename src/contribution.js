@@ -76,12 +76,30 @@ function parseCallbackPayload(request) {
 resolver.define('getContributionExplorerStatus', async ({ context, payload = {} }) => {
   const page = await fetchProjectIssuePage(context, payload.cursor || null, ISSUE_PAGE_SIZE);
   const issueEdges = page.edges || [];
+  const urlDiagnostics = {
+    pullRequestCount: 0,
+    canonicalUrlCount: 0,
+    graphUrlFallbackCount: 0,
+    fallbackExamples: []
+  };
   const records = await Promise.all(issueEdges.map(async ({ node: issue }) => {
     const pullRequests = await getAllPullRequestArtifacts(issue);
     const enrichedPullRequests = await Promise.all(pullRequests.map(async pullRequest => {
       const coordinates = getBitbucketPullRequestCoordinates(pullRequest);
       const stored = coordinates ? await getPullRequestData(coordinates) : null;
       const diffstat = stored ? formatDiffstat(stored.changedFiles) : null;
+      urlDiagnostics.pullRequestCount += 1;
+      if (stored?.canonicalUrl) {
+        urlDiagnostics.canonicalUrlCount += 1;
+      } else {
+        urlDiagnostics.graphUrlFallbackCount += 1;
+        if (urlDiagnostics.fallbackExamples.length < 5) {
+          urlDiagnostics.fallbackExamples.push({
+            pullRequestId: coordinates?.pullRequestId || pullRequest.pullRequestId || null,
+            graphUrl: pullRequest.url || null
+          });
+        }
+      }
 
       return {
         id: pullRequest.id,
@@ -89,7 +107,7 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
         displayId: pullRequest.displayId,
         title: pullRequest.title,
         status: pullRequest.status,
-        url: pullRequest.url,
+        url: stored?.canonicalUrl || pullRequest.url,
         repositoryId: pullRequest.repositoryId || null,
         workspace: coordinates?.workspace || null,
         repoSlug: coordinates?.repoSlug || null,
@@ -111,6 +129,7 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
     };
   }));
 
+  console.info('Contribution Explorer pull-request URL resolution.', urlDiagnostics);
   return {
     contributions: records,
     nextCursor: page.pageInfo?.hasNextPage ? page.pageInfo.endCursor : null

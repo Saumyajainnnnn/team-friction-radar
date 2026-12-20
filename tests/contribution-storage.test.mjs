@@ -6,6 +6,7 @@ import {
   getBitbucketPullRequestCoordinates,
   getPullRequestData,
   getPullRequestStorageKey,
+  savePullRequestData,
   savePullRequestIssueLink
 } from '../src/contribution-storage.js';
 
@@ -166,6 +167,30 @@ test('returns no diffstat when a valid Teamwork Graph PR has no KVS record', asy
     repoSlug: '{4dd210ed-bfeb-4419-ad34-abfaadf9ad21}',
     pullRequestId: '9'
   }), null);
+});
+
+test('stores the canonical Bitbucket URL alongside its diffstat', async t => {
+  const store = new Map();
+  const originalGet = kvs.get;
+  const originalSet = kvs.set;
+  kvs.get = async key => store.get(key) || null;
+  kvs.set = async (key, value) => store.set(key, value);
+  t.after(() => {
+    kvs.get = originalGet;
+    kvs.set = originalSet;
+  });
+
+  const canonicalUrl = 'https://bitbucket.org/acme/service/pull-requests/42';
+  const saved = await savePullRequestData({
+    workspace: 'acme',
+    repoSlug: 'service',
+    pullRequestId: '42',
+    canonicalUrl,
+    changedFiles: []
+  });
+
+  assert.equal(saved.canonicalUrl, canonicalUrl);
+  assert.equal(saved.diffstatStatus, 'complete');
 });
 
 test('does not migrate a legacy record belonging to another repository', async t => {
