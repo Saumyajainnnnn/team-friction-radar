@@ -1,0 +1,9 @@
+{
+  "name": "team-friction-radar-bitbucket-connector",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "dependencies": {
+    "@forge/api": "^8.6.1"
+  }
+}
