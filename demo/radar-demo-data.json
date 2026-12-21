@@ -1,0 +1,324 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "summary": "[Radar demo] Approve login provider callback URL",
+      "labels": [
+        "radar-demo",
+        "api-approval"
+      ],
+      "page": 1,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 2,
+      "summary": "[Radar demo] Approve login provider token exchange",
+      "labels": [
+        "radar-demo",
+        "api-approval"
+      ],
+      "page": 2,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 3,
+      "summary": "[Radar demo] Approve login provider mobile redirect",
+      "labels": [
+        "radar-demo",
+        "api-approval"
+      ],
+      "page": 3,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 4,
+      "summary": "[Radar demo] Approve login provider logout endpoint",
+      "labels": [
+        "radar-demo",
+        "api-approval"
+      ],
+      "page": 1,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 5,
+      "summary": "[Radar demo] Approve login provider error mapping",
+      "labels": [
+        "radar-demo",
+        "api-approval"
+      ],
+      "page": 2,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 6,
+      "summary": "[Radar demo] Approve login provider sandbox access",
+      "labels": [
+        "radar-demo",
+        "api-approval"
+      ],
+      "page": 3,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 7,
+      "summary": "[Radar demo] Review profile export policy",
+      "labels": [
+        "radar-demo",
+        "needs-approval"
+      ],
+      "page": 4,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 8,
+      "summary": "[Radar demo] Approve receipt retention policy",
+      "labels": [
+        "radar-demo",
+        "needs-approval"
+      ],
+      "page": 5,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 9,
+      "summary": "[Radar demo] Choose checkout fallback routing",
+      "labels": [
+        "radar-demo",
+        "needs-decision"
+      ],
+      "page": 6,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 10,
+      "summary": "[Radar demo] Decide checkout retry budget",
+      "labels": [
+        "radar-demo",
+        "needs-decision"
+      ],
+      "page": 6,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 11,
+      "summary": "[Radar demo] Clarify audit event schema",
+      "labels": [
+        "radar-demo",
+        "needs-info"
+      ],
+      "page": 7,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 12,
+      "summary": "[Radar demo] Confirm audit event identifiers",
+      "labels": [
+        "radar-demo",
+        "needs-info"
+      ],
+      "page": 7,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 13,
+      "summary": "[Radar demo] Resume search index refresh after interruption",
+      "labels": [
+        "radar-demo"
+      ],
+      "page": 8,
+      "reopen": true,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 14,
+      "summary": "[Radar demo] Fix session refresh on mobile after sleep",
+      "labels": [
+        "radar-demo"
+      ],
+      "page": 9,
+      "reopen": true,
+      "project": "delivery",
+      "blockedBy": null
+    },
+    {
+      "id": 15,
+      "summary": "[Radar demo] Enable identity gateway callback route",
+      "labels": [
+        "radar-demo"
+      ],
+      "page": 10,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": 17
+    },
+    {
+      "id": 16,
+      "summary": "[Radar demo] Enable identity gateway token route",
+      "labels": [
+        "radar-demo"
+      ],
+      "page": 10,
+      "reopen": false,
+      "project": "delivery",
+      "blockedBy": 18
+    },
+    {
+      "id": 17,
+      "summary": "[Radar demo] Publish gateway callback contract",
+      "labels": [
+        "radar-demo"
+      ],
+      "page": 10,
+      "reopen": false,
+      "project": "platform",
+      "blockedBy": null
+    },
+    {
+      "id": 18,
+      "summary": "[Radar demo] Release gateway token route",
+      "labels": [
+        "radar-demo"
+      ],
+      "page": 10,
+      "reopen": false,
+      "project": "platform",
+      "blockedBy": null
+    }
+  ],
+  "pages": [
+    {
+      "id": 1,
+      "title": "[Radar demo] Login provider migration",
+      "outcome": "Cancelled",
+      "reason": "Priority changed",
+      "body": "A supplier doubled its per-user price after the pilot. The product team kept the existing sign-in service. Recheck pricing before requesting API approval.",
+      "related": [
+        1,
+        4
+      ]
+    },
+    {
+      "id": 2,
+      "title": "[Radar demo] Login provider callback contract",
+      "outcome": "Completed",
+      "reason": "Waiting on another team",
+      "body": "The identity team received three different callback formats. A single signed example and a named API approver cleared the review.",
+      "related": [
+        2,
+        5
+      ]
+    },
+    {
+      "id": 3,
+      "title": "[Radar demo] Login provider mobile pilot",
+      "outcome": "Paused",
+      "reason": "No people",
+      "body": "The mobile security reviewer rotated off the project before sign-off. Reserve a backup reviewer before restarting.",
+      "related": [
+        3,
+        6
+      ]
+    },
+    {
+      "id": 4,
+      "title": "[Radar demo] Profile export policy",
+      "outcome": "Completed",
+      "reason": "Waiting on another team",
+      "body": "Privacy review stalled until the team supplied a sample export with sensitive fields removed. Attach a redacted file to the approval request.",
+      "related": [
+        7
+      ]
+    },
+    {
+      "id": 5,
+      "title": "[Radar demo] Receipt retention policy",
+      "outcome": "Reduced scope",
+      "reason": "Too big",
+      "body": "A single policy for twelve regions exceeded the release window. Start with one region and publish the exceptions separately.",
+      "related": [
+        8
+      ]
+    },
+    {
+      "id": 6,
+      "title": "[Radar demo] Checkout fallback decision",
+      "outcome": "Deferred",
+      "reason": "Priority changed",
+      "body": "The quarterly roadmap moved recovery work behind mandatory tax changes. Revisit fallback routing after the tax release.",
+      "related": [
+        9,
+        10
+      ]
+    },
+    {
+      "id": 7,
+      "title": "[Radar demo] Audit event schema",
+      "outcome": "Paused",
+      "reason": "No people",
+      "body": "No team owned the event dictionary after a handover. Assign a maintainer before adding new event types.",
+      "related": [
+        11,
+        12
+      ]
+    },
+    {
+      "id": 8,
+      "title": "[Radar demo] Search index refresh",
+      "outcome": "Reopened",
+      "reason": "Technical problem",
+      "body": "An interrupted batch dropped the last page of results. Add a resumable cursor and test a restart halfway through indexing.",
+      "related": [
+        13
+      ]
+    },
+    {
+      "id": 9,
+      "title": "[Radar demo] Session refresh on mobile",
+      "outcome": "Reopened",
+      "reason": "Technical problem",
+      "body": "A stale token survived device sleep. Test a resumed session with an expired token before closing the fix.",
+      "related": [
+        14
+      ]
+    },
+    {
+      "id": 10,
+      "title": "[Radar demo] Identity gateway rollout",
+      "outcome": "Reduced scope",
+      "reason": "Too big",
+      "body": "Gateway rollout expanded from two endpoints to every client. Ship the callback and token routes first, then review the remaining endpoints.",
+      "related": [
+        15,
+        16,
+        17,
+        18
+      ]
+    }
+  ]
+}

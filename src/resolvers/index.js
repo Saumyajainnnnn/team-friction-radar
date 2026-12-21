@@ -42,7 +42,7 @@ export const getFriction = async () => {
   );
   const { issues = [] } = await post(route`/rest/api/3/search/jql`, {
     jql: 'updated >= -90d ORDER BY updated DESC',
-    fields: ['status', 'labels', 'created', 'issuelinks', 'assignee'],
+    fields: ['summary', 'status', 'labels', 'created', 'issuelinks', 'assignee'],
     expand: 'changelog',
     maxResults: 100,
   });
@@ -69,6 +69,7 @@ export const getFriction = async () => {
         const owner = owners[blocker.key];
         (blocked[team] ||= []).push({
           key,
+          summary: fields.summary,
           target: blocker.key,
           evidence: `Blocked by ${blocker.key}${owner ? ` (${owner})` : ''}`,
           message: `Reminder: ${key} is waiting on this item. Can you share an expected date?`,
@@ -82,8 +83,9 @@ export const getFriction = async () => {
         if (days < MIN_WAIT_DAYS) continue;
         (waiting[label] ||= []).push({
           key,
+          summary: fields.summary,
           target: key,
-          evidence: `Waiting ${days} days, ${owners[key]}`,
+          evidence: `Waiting ${days} ${days === 1 ? 'day' : 'days'}, ${owners[key]}`,
           message: `Reminder: this is still waiting for ${WAITING[label][0]}. Who can move it forward?`,
         });
       }
@@ -95,6 +97,7 @@ export const getFriction = async () => {
     if (wasReopened) {
       reopened.push({
         key,
+        summary: fields.summary,
         target: key,
         evidence: 'Moved out of Done',
         message: 'This was reopened. What was unclear or missing the first time?',
@@ -127,7 +130,7 @@ export const getFriction = async () => {
     });
   }
 
-    return { scanned: issues.length, findings };
+  return { scanned: issues.length, findings };
 };
 resolver.define('getFriction', getFriction);
 
