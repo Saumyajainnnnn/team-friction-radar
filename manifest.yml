@@ -11,11 +11,17 @@ modules:
         decisions from current causes. Include recorded lessons and confidence
         when available. If missing, say reason unclear. Identify a page author
         only as a possible contact. Never blame a person or invent a cause. If
-        there are no findings, say so.
+        there are no findings, say so. When someone asks how risky it is to
+        start something, use the assess-risk action instead of get-friction.
+        Start with its risk level and summary, then the main reason, the advice
+        and links to the past work in its evidence. If the risk is Unknown, say
+        there is not enough history and do not guess. Mention any warnings.
       conversationStarters:
         - Why is my team stuck?
+        - How risky is moving login to a new identity provider?
       actions:
         - get-friction
+        - assess-risk
     - key: codegiest-agent
       name: Déjà Vu Assistant
       description: Answers questions about past work using accessible Jira issues and Confluence pages.
@@ -77,6 +83,17 @@ modules:
           type: string
           required: false
           description: Project key the person asks about.
+    - key: assess-risk
+      name: Assess risk
+      function: risk-action
+      actionVerb: GET
+      description: Rates how risky it is to start some work, based on how similar past efforts ended.
+      inputs:
+        topic:
+          title: Planned work
+          type: string
+          required: true
+          description: What the team wants to start, in a few words, or a Jira issue key.
     - key: search-past-work
       name: Search past work
       function: history-search-fn
@@ -161,6 +178,8 @@ modules:
   function:
     - key: friction-action
       handler: rovo.run
+    - key: risk-action
+      handler: risk.run
     - key: resolver
       handler: index.handler
     - key: history-search-fn

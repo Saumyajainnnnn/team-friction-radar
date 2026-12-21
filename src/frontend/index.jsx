@@ -4,6 +4,7 @@ import History from './main-ui-kit/History';
 import DejaVuLauncher from './main-ui-kit/deja-vu';
 import Forecast from './main-ui-kit/Forecast';
 import Trend from './main-ui-kit/Trend';
+import RiskCheck from './main-ui-kit/RiskCheck';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, Heading, Inline, Link, ProgressBar, Stack, Strong, Text,
@@ -90,6 +91,7 @@ ForgeReconciler.render(
     <Radar />
     <Forecast />
     <Trend />
+    <RiskCheck />
     <History />
     <DejaVuLauncher />
   </Stack>

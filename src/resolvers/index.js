@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { getForecast } from '../forecast';
 import { getTrend } from '../trend';
+import { run as assessRisk } from '../risk';
 
 const resolver = new Resolver();
 const MIN_WAIT_DAYS = 0; // testing value; set to 2 before submitting
@@ -141,6 +142,9 @@ resolver.define('getForecast', getForecast);
 
 // Friction trend section of the Radar page (see src/trend.js).
 resolver.define('getTrend', getTrend);
+
+// "How risky is this?" section of the Radar page (see src/risk.js).
+resolver.define('assessRisk', ({ payload }) => assessRisk(payload));
 
 resolver.define('sendReminder', async ({ payload }) => {
   await post(route`/rest/api/3/issue/${payload.target}/comment`, {
