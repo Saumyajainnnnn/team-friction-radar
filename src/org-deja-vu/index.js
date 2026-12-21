@@ -111,10 +111,11 @@ async function deriveQueryFromItem(itemId) {
   throw new Error('Provide a search query, Jira issue key, or Confluence page ID.');
 }
 
-async function searchJira(query, keywordFallback = false) {
-  const clause = keywordFallback
+async function searchJira(query, keywordFallback = false, epicsOnly = false) {
+  const textClause = keywordFallback
     ? buildKeywordSearchExpression(query)
     : `text ~ "${escapeQuery(query)}"`;
+  const clause = epicsOnly ? `issuetype = Epic AND (${textClause})` : textClause;
   const jql = `${clause} ORDER BY issuetype ASC, updated DESC`;
   const fields = 'summary,description,status,resolution,issuetype,updated,assignee,reporter';
   const response = await api.asUser().requestJira(
@@ -154,7 +155,7 @@ async function searchConfluence(query, keywordFallback = false) {
   return Array.isArray(data.results) ? data.results : [];
 }
 
-function chooseCandidates(jiraIssues, confluencePages, itemId) {
+function chooseCandidates(jiraIssues, confluencePages, itemId, limit) {
   const currentId = String(itemId || '');
   const jira = jiraIssues.filter((issue) => issue.key !== currentId.toUpperCase());
   const confluence = confluencePages.filter((page) => String(page.id) !== currentId);
@@ -162,9 +163,9 @@ function chooseCandidates(jiraIssues, confluencePages, itemId) {
   let jiraIndex = 0;
   let confluenceIndex = 0;
 
-  while (results.length < 3 && (jiraIndex < jira.length || confluenceIndex < confluence.length)) {
+  while (results.length < limit && (jiraIndex < jira.length || confluenceIndex < confluence.length)) {
     if (jiraIndex < jira.length) results.push({ source: 'Jira', record: jira[jiraIndex++] });
-    if (results.length < 3 && confluenceIndex < confluence.length) {
+    if (results.length < limit && confluenceIndex < confluence.length) {
       results.push({ source: 'Confluence', record: confluence[confluenceIndex++] });
     }
   }
@@ -297,7 +298,16 @@ async function saveTeamworkGraphRecords(records, accountId) {
   }
 }
 
-export const searchPastWork = async (payload = {}, invocationContext = {}) => {
+// `options` is for other features in this app (see src/risk.js):
+//   limit      - how many results to return (3 by default)
+//   anyKeyword - match any keyword straight away instead of the whole phrase first
+//   epicsOnly  - only search project-sized Jira work, not small tasks
+export const searchPastWork = async (
+  payload = {},
+  invocationContext = {},
+  { limit = 3, anyKeyword = false, epicsOnly = false } = {},
+) => {
+  const findMatches = anyKeyword ? (query, search) => search(true) : searchWithKeywordFallback;
   try {
     const itemId = payload?.itemId == null ? '' : String(payload.itemId).trim();
     const providedQuery = typeof payload?.query === 'string' ? payload.query.trim() : '';
@@ -313,9 +323,9 @@ export const searchPastWork = async (payload = {}, invocationContext = {}) => {
     let limited = false;
     const [jiraSearch, jiraOrigin] = await Promise.all([
       Promise.allSettled([
-        searchWithKeywordFallback(query, (keywordFallback) => searchJira(query, keywordFallback)),
+        findMatches(query, keywordFallback => searchJira(query, keywordFallback, epicsOnly)),
         withPageFallback(
-          () => searchWithKeywordFallback(query, keywordFallback => searchConfluence(query, keywordFallback)),
+          () => findMatches(query, keywordFallback => searchConfluence(query, keywordFallback)),
           () => {
             limited = true;
             return recentPages(query);
@@ -341,7 +351,7 @@ export const searchPastWork = async (payload = {}, invocationContext = {}) => {
     if (limited && confluenceResult.status === 'fulfilled') {
       warnings.push('Full Confluence search unavailable. Checked up to 500 visible titles for related pages.');
     }
-    const selected = chooseCandidates(jiraIssues, confluencePages, itemId);
+    const selected = chooseCandidates(jiraIssues, confluencePages, itemId, limit);
     if (!selected.length) {
       return {
         results: [],
