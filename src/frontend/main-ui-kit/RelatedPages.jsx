@@ -1,9 +1,11 @@
 ﻿import React, { useEffect, useState } from 'react';
 import { Box, Button, Inline, Link, Lozenge, Stack, Strong, Text } from '@forge/react';
-import { requestConfluence, view } from '@forge/bridge';
+import { view } from '@forge/bridge';
+import { read, readDetails } from './pageBridge';
+import { searchError } from './pageSearch';
 import { historyFor } from './historyData';
 
-export default function RelatedPages({ items }) {
+export default function RelatedPages({ items, getTitles }) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -11,34 +13,31 @@ export default function RelatedPages({ items }) {
     let active = true;
     // Keep Jira usable if Confluence is unavailable. Bridge applies the
     // current viewer’s permissions and results stay in this component.
+    let titleCount;
     async function findPages() {
       const { siteUrl } = await view.getContext();
-      async function read(path, cql) {
-        const response = await requestConfluence(path + '&cql=' + encodeURIComponent(cql));
-        if (!response.ok) throw new Error();
-        return response.json();
-      }
       return historyFor(items,
-        cql => read('/wiki/rest/api/search?limit=50', cql),
-        cql => read('/wiki/rest/api/content/search?limit=3&expand=body.atlas_doc_format,history.createdBy', cql),
-        siteUrl);
+        cql => read('/wiki/rest/api/search?limit=50&cql=' + encodeURIComponent(cql)),
+        cql => read('/wiki/rest/api/content/search?limit=3&expand=body.atlas_doc_format,history.createdBy&cql=' + encodeURIComponent(cql)),
+        siteUrl, { list: getTitles, page: readDetails, onList: count => { titleCount = count; } });
     }
     setResult(null);
     findPages().then(matches => {
-      if (active) setResult({ matches });
-    }).catch(() => {
-      if (active) setResult({ failed: true });
+      if (active) setResult({ matches, titleCount });
+    }).catch(error => {
+      if (active) setResult({ failed: searchError(error) });
     });
     return () => { active = false; };
-  }, [items, attempt]);
+  }, [items, attempt, getTitles]);
 
   return <Stack space="space.100">
     <Text><Strong>Seen before in Confluence</Strong></Text>
     {!result && <Text>Searching visible page titles…</Text>}
     {result?.failed && <Stack space="space.050">
-      <Text>Could not search Confluence. Check your access or try again.</Text>
+      <Text>{result.failed}</Text>
       <Button onClick={() => setAttempt(value => value + 1)}>Retry search</Button>
     </Stack>}
+    {result?.titleCount !== undefined && <Text>Search unavailable. Checked {result.titleCount} visible page titles.</Text>}
     {result?.matches?.length === 0 && <Text>No close title matches. Try the manual search below.</Text>}
     {result?.matches?.map(page => <Box key={page.url} padding="space.150" backgroundColor="color.background.neutral">
       <Stack space="space.075">

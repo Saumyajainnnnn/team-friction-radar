@@ -1,6 +1,8 @@
+import { createIndex, read } from './pageBridge';
+import { titleMatches, withPageFallback, searchError } from './pageSearch';
 import React, { useEffect, useState } from 'react';
 import { Heading, Label, Link, LoadingButton, Stack, Text, Textfield } from '@forge/react';
-import { requestConfluence, requestJira, view } from '@forge/bridge';
+import { requestJira, view } from '@forge/bridge';
 import { keywords, pages, searchPath } from './evidence';
 
 export default function History({ issuePanel }) {
@@ -30,14 +32,18 @@ export default function History({ issuePanel }) {
     setMessage('');
     try {
       const { siteUrl } = await view.getContext();
-      const response = await requestConfluence(searchPath(words));
-      if (!response.ok) throw new Error();
-      const rows = pages((await response.json()).results, siteUrl);
+      let count;
+      const result = await withPageFallback(() => read(searchPath(words)), async () => {
+        const index = await createIndex()();
+        count = index.results.length;
+        return { results: titleMatches(index, words).slice(0, 8) };
+      });
+      const rows = pages(result.results, siteUrl);
       setMatches(rows);
-      setMessage(rows.length ? 'Recent pages matching all terms. Check the source for the outcome.'
-        : 'No visible pages matched. Try fewer terms or a different project name.');
-    } catch {
-      setMessage('Search unavailable. Check the Confluence connection and your page access, then retry.');
+      const note = count === undefined ? '' : 'Full search unavailable. Checked ' + count + ' visible page titles. ';
+      setMessage(note + (rows.length ? 'Pages matching all terms.' : 'No matches. Try fewer terms.'));
+    } catch (error) {
+      setMessage(searchError(error));
     } finally {
       setBusy(false);
     }

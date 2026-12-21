@@ -1,3 +1,6 @@
+import { viewerPages, read } from '../confluence.js';
+import { keywords } from '../frontend/main-ui-kit/evidence.js';
+import { titleMatches, withPageFallback } from '../frontend/main-ui-kit/pageSearch.js';
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
@@ -122,6 +125,22 @@ async function searchJira(query, keywordFallback = false) {
   return Array.isArray(data.issues) ? data.issues : [];
 }
 
+async function recentPages(query) {
+  const index = await viewerPages()();
+  const terms = keywords(query.replace(/\[radar demo\]/gi, ''));
+  const matches = titleMatches(index, terms, Math.min(2, terms.length)).slice(0, 3);
+  const results = await Promise.allSettled(matches.map(async ({ content }) => {
+    const page = await read(route`/wiki/api/v2/pages/${content.id}?body-format=storage`);
+    return {
+      ...page,
+      version: { when: page.version?.createdAt },
+      _links: { base: index._links.base, webui: '/pages/viewpage.action?pageId=' + content.id }
+    };
+  }));
+  if (results.length && results.every(result => result.status === 'rejected')) throw results[0].reason;
+  return results.filter(result => result.status === 'fulfilled').map(result => result.value);
+}
+
 async function searchConfluence(query, keywordFallback = false) {
   const clause = keywordFallback
     ? `(${buildKeywordSearchExpression(query)})`
@@ -130,7 +149,7 @@ async function searchConfluence(query, keywordFallback = false) {
   const response = await api.asUser().requestConfluence(
     route`/wiki/rest/api/content/search?cql=${cql}&limit=${MAX_CANDIDATES_PER_SOURCE}&expand=body.storage,history,version,space`,
   );
-  if (!response.ok) await getResponseError(response, 'Confluence');
+  if (!response.ok) throw Object.assign(new Error('Confluence returned ' + response.status), { status: response.status });
   const data = await response.json();
   return Array.isArray(data.results) ? data.results : [];
 }
@@ -291,10 +310,17 @@ export const searchPastWork = async (payload = {}, invocationContext = {}) => {
       throw new Error('The item ID must be a Jira issue key or numeric Confluence page ID.');
     }
 
-    const [jiraSearch, confluenceSearch, jiraOrigin] = await Promise.all([
+    let limited = false;
+    const [jiraSearch, jiraOrigin] = await Promise.all([
       Promise.allSettled([
         searchWithKeywordFallback(query, (keywordFallback) => searchJira(query, keywordFallback)),
-        searchWithKeywordFallback(query, (keywordFallback) => searchConfluence(query, keywordFallback)),
+        withPageFallback(
+          () => searchWithKeywordFallback(query, keywordFallback => searchConfluence(query, keywordFallback)),
+          () => {
+            limited = true;
+            return recentPages(query);
+          }
+        ),
       ]),
       getJiraSiteOrigin(),
     ]);
@@ -312,6 +338,9 @@ export const searchPastWork = async (payload = {}, invocationContext = {}) => {
 
     const jiraIssues = jiraResult.status === 'fulfilled' ? jiraResult.value : [];
     const confluencePages = confluenceResult.status === 'fulfilled' ? confluenceResult.value : [];
+    if (limited && confluenceResult.status === 'fulfilled') {
+      warnings.push('Full Confluence search unavailable. Checked up to 500 visible titles for related pages.');
+    }
     const selected = chooseCandidates(jiraIssues, confluencePages, itemId);
     if (!selected.length) {
       return {

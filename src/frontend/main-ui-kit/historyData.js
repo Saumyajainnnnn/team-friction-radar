@@ -1,3 +1,4 @@
+import { withPageFallback } from './pageSearch.js';
 ﻿import { findingSearch, pages, rankPages } from './evidence.js';
 
 // Read only visible prose from the page. Ignore code, embedded documents,
@@ -47,10 +48,16 @@ export function decision(content) {
 
 // First rank titles, then fetch only the selected page bodies in one request.
 // The caller supplies the viewer-scoped transport for UI Kit or Rovo.
-export async function historyFor(items, search, details, siteUrl) {
+export async function historyFor(items, search, details, siteUrl, fallback) {
   const plan = findingSearch(items);
   if (!plan) return [];
-  const response = await search(plan.cql);
+  let usingTitles = false;
+  const response = fallback ? await withPageFallback(() => search(plan.cql), async () => {
+    usingTitles = true;
+    const index = await fallback.list();
+    fallback.onList?.(index.results.length);
+    return index;
+  }) : await search(plan.cql);
   const base = siteUrl || response._links?.base?.replace(/\/wiki\/?$/, '');
   if (!base || !/^https:\/\/[a-z0-9.-]+$/i.test(base)) throw new Error('Missing site origin');
   const matches = rankPages(plan.topics, pages(response.results, base));
@@ -58,7 +65,13 @@ export async function historyFor(items, search, details, siteUrl) {
   const ids = matches.map(page => page.url.split('pageId=')[1]);
   let records;
   try {
-    records = (await details('type = page AND id in (' + ids.join(',') + ')')).results;
+    const expand = async () => (await details('type = page AND id in (' + ids.join(',') + ')')).results;
+    const direct = async () => {
+      const results = await Promise.allSettled(ids.map(id => fallback.page(id)));
+      return results.filter(r => r.status === 'fulfilled').map(r => r.value);
+    };
+    if (usingTitles) records = await direct();
+    else records = fallback ? await withPageFallback(expand, direct) : await expand();
   } catch {
     // A failed detail request should not hide previously visible source links.
     return matches.map(page => ({ ...page, unavailable: true }));

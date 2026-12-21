@@ -1,3 +1,4 @@
+import { createIndex } from './main-ui-kit/pageBridge';
 import { overview } from './main-ui-kit/historyData';
 import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
@@ -29,6 +30,7 @@ const Reminder = ({ item }) => {
 };
 
 const Radar = () => {
+  const [getTitles] = useState(createIndex);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -75,7 +77,7 @@ const Radar = () => {
                 <Reminder item={item} />
               </Inline>
             ))}
-            <RelatedPages items={f.items} />
+            <RelatedPages getTitles={getTitles} items={f.items} />
           </Stack>
         </Box>
       ))}
