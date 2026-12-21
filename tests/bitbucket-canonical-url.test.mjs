@@ -38,7 +38,7 @@ test('rejects UUID-based, non-Bitbucket, and mismatched pull-request URLs', () =
   }
 });
 
-test('accepts only usable Bitbucket profile URLs supplied by the API', () => {
+test('accepts Bitbucket profile URLs supplied by the API, including UUID paths', () => {
   assert.equal(
     getCanonicalBitbucketProfileUrl({
       links: { html: { href: 'https://bitbucket.org/sejal/' } }
@@ -53,7 +53,7 @@ test('accepts only usable Bitbucket profile URLs supplied by the API', () => {
         }
       }
     }),
-    null
+    'https://bitbucket.org/%7B624e9a7e-aabc-4e02-ad65-67572729a871%7D/'
   );
   assert.equal(
     getCanonicalBitbucketProfileUrl({
@@ -63,7 +63,7 @@ test('accepts only usable Bitbucket profile URLs supplied by the API', () => {
         }
       }
     }),
-    null
+    'https://bitbucket.org/624e9a7e-aabc-4e02-ad65-67572729a871/'
   );
   assert.equal(
     getCanonicalBitbucketProfileUrl({

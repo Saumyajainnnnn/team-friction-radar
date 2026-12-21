@@ -120,8 +120,7 @@ function getBitbucketProfileUrl(value) {
     url.protocol !== 'https:' ||
     url.hostname.toLowerCase() !== 'bitbucket.org' ||
     pathParts.length !== 1 ||
-    !/^[a-z0-9._-]+$/i.test(accountPath) ||
-    uuidIdentifier(accountPath)
+    !(/^[a-z0-9._-]+$/i.test(accountPath) || uuidIdentifier(accountPath))
   ) {
     return null;
   }
@@ -1040,7 +1039,13 @@ function App() {
                 >
                   <Stack space="space.200">
                     <Inline space="space.150" alignBlock="center">
-                      <ContributorAvatar name={person.name} />
+                      {person.profileUrl
+                        ? (
+                          <Link href={person.profileUrl} openNewTab>
+                            <ContributorAvatar name={person.name} />
+                          </Link>
+                        )
+                        : <ContributorAvatar name={person.name} />}
                       <Stack space="space.050">
                         <Heading size="medium">
                           {person.profileUrl

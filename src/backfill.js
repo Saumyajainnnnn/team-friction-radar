@@ -343,11 +343,7 @@ async function processRecords(job, records) {
 
   for (const record of records) {
     const stored = await getPullRequestData(record);
-    if (
-      stored?.diffstatStatus === 'complete' &&
-      stored.canonicalUrl &&
-      stored.authorProfileLookupComplete === true
-    ) {
+    if (hasReusablePullRequestEnrichment(stored)) {
       await updatePullRequestStatus(job, record, 'complete');
     } else {
       candidates.push(record);
@@ -414,6 +410,15 @@ async function processRecords(job, records) {
     });
     await updatePullRequestStatus(job, candidate, 'complete');
   }
+}
+
+export function hasReusablePullRequestEnrichment(stored) {
+  return Boolean(
+    stored?.diffstatStatus === 'complete' &&
+    stored.canonicalUrl &&
+    stored.authorProfileUrl &&
+    stored.authorProfileLookupComplete === true
+  );
 }
 
 async function reconcileJobCounts(job) {
@@ -563,10 +568,7 @@ async function processBackfillBatch(context, payload = {}) {
       if (record.status === 'failed' && !includeFailed) continue;
       if (record.status === 'complete') {
         const stored = await getPullRequestData(record);
-        if (
-          stored?.canonicalUrl &&
-          stored.authorProfileLookupComplete === true
-        ) continue;
+        if (hasReusablePullRequestEnrichment(stored)) continue;
       }
       records.push(record);
     }

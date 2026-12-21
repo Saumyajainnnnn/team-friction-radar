@@ -121,10 +121,13 @@ function resolveCanonicalBitbucketProfile(user) {
     if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== 'bitbucket.org') {
         return { url: null, status: 'untrusted-host' };
     }
-    if (BITBUCKET_PROFILE_UUID_PATTERN.test(accountPath)) {
-        return { url: null, status: 'uuid-only-path' };
-    }
-    if (pathParts.length !== 1 || !BITBUCKET_SLUG_PATTERN.test(accountPath)) {
+    if (
+        pathParts.length !== 1 ||
+        !(
+            BITBUCKET_SLUG_PATTERN.test(accountPath) ||
+            BITBUCKET_PROFILE_UUID_PATTERN.test(accountPath)
+        )
+    ) {
         return { url: null, status: 'unsupported-profile-path' };
     }
 
