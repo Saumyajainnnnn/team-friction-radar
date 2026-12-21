@@ -330,6 +330,9 @@ async function requestBitbucketBackfill(job, records) {
     returned: result.results.length,
     canonicalUrls: result.results.filter(item => (
       typeof item.canonicalUrl === 'string'
+    )).length,
+    authorProfileUrls: result.results.filter(item => (
+      typeof item.authorProfileUrl === 'string'
     )).length
   });
   return result.results;
@@ -340,7 +343,11 @@ async function processRecords(job, records) {
 
   for (const record of records) {
     const stored = await getPullRequestData(record);
-    if (stored?.diffstatStatus === 'complete' && stored.canonicalUrl) {
+    if (
+      stored?.diffstatStatus === 'complete' &&
+      stored.canonicalUrl &&
+      stored.authorProfileLookupComplete === true
+    ) {
       await updatePullRequestStatus(job, record, 'complete');
     } else {
       candidates.push(record);
@@ -372,10 +379,11 @@ async function processRecords(job, records) {
     if (
       !result?.success ||
       !Array.isArray(result.changedFiles) ||
-      typeof result.canonicalUrl !== 'string'
+      typeof result.canonicalUrl !== 'string' ||
+      result.authorProfileLookupComplete !== true
     ) {
       const errorMessage = result?.error ||
-        'Bitbucket did not return diffstat and a canonical pull-request URL.';
+        'Bitbucket did not return diffstat and complete pull-request profile metadata.';
       console.error('Contribution backfill could not enrich a pull request.', {
         workspace: candidate.workspace,
         repoSlug: candidate.repoSlug,
@@ -399,6 +407,8 @@ async function processRecords(job, records) {
       title: candidate.title,
       url: candidate.url,
       canonicalUrl: result.canonicalUrl,
+      authorProfileUrl: result.authorProfileUrl || null,
+      authorProfileLookupComplete: result.authorProfileLookupComplete,
       changedFiles: result.changedFiles,
       repositoryUuid: result.repositoryUuid || null
     });
@@ -553,7 +563,10 @@ async function processBackfillBatch(context, payload = {}) {
       if (record.status === 'failed' && !includeFailed) continue;
       if (record.status === 'complete') {
         const stored = await getPullRequestData(record);
-        if (stored?.canonicalUrl) continue;
+        if (
+          stored?.canonicalUrl &&
+          stored.authorProfileLookupComplete === true
+        ) continue;
       }
       records.push(record);
     }

@@ -5,6 +5,7 @@ const { route, routeFromAbsolute } = api;
 const MAX_BACKFILL_BATCH_SIZE = 5;
 const BITBUCKET_SLUG_PATTERN = /^[a-z0-9._-]+$/i;
 const BITBUCKET_UUID_PATTERN = /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/i;
+const BITBUCKET_PROFILE_UUID_PATTERN = /^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$/i;
 
 function getHeader(request, name) {
     const value = request.headers?.[name.toLowerCase()];
@@ -90,7 +91,51 @@ function getCanonicalPullRequestUrl(pullRequest, record) {
     return url.href;
 }
 
-async function fetchCanonicalPullRequestUrl(record) {
+function resolveCanonicalBitbucketProfile(user) {
+    const href = user?.links?.html?.href;
+    if (typeof href !== 'string') {
+        return { url: null, status: 'missing-html-link' };
+    }
+
+    let url;
+    try {
+        url = new URL(href);
+    } catch (error) {
+        if (error instanceof TypeError) {
+            return { url: null, status: 'invalid-url' };
+        }
+        throw error;
+    }
+
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    let accountPath;
+    try {
+        accountPath = decodeURIComponent(pathParts[0] || '');
+    } catch (error) {
+        if (error instanceof URIError) {
+            return { url: null, status: 'invalid-path-encoding' };
+        }
+        throw error;
+    }
+
+    if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== 'bitbucket.org') {
+        return { url: null, status: 'untrusted-host' };
+    }
+    if (BITBUCKET_PROFILE_UUID_PATTERN.test(accountPath)) {
+        return { url: null, status: 'uuid-only-path' };
+    }
+    if (pathParts.length !== 1 || !BITBUCKET_SLUG_PATTERN.test(accountPath)) {
+        return { url: null, status: 'unsupported-profile-path' };
+    }
+
+    return { url: url.href, status: 'usable' };
+}
+
+function getCanonicalBitbucketProfileUrl(user) {
+    return resolveCanonicalBitbucketProfile(user).url;
+}
+
+async function fetchPullRequestMetadata(record) {
     const identity = {
         workspace: record.workspace,
         repoSlug: record.repoSlug,
@@ -122,11 +167,18 @@ async function fetchCanonicalPullRequestUrl(record) {
     const href = pullRequest?.links?.html?.href || null;
     try {
         const canonicalUrl = getCanonicalPullRequestUrl(pullRequest, record);
+        const authorProfile = resolveCanonicalBitbucketProfile(pullRequest.author);
+        const authorProfileUrl = authorProfile.url;
         console.info('Resolved canonical Bitbucket pull-request URL.', {
             ...identity,
-            canonicalUrl
+            canonicalUrl,
+            authorProfileStatus: authorProfile.status
         });
-        return canonicalUrl;
+        return {
+            canonicalUrl,
+            authorProfileUrl,
+            authorProfileLookupComplete: true
+        };
     } catch (error) {
         console.error('Bitbucket returned an unusable pull-request URL.', {
             ...identity,
@@ -142,7 +194,11 @@ async function fetchDiffstat(record) {
         throw new Error('Invalid Bitbucket repository or pull request identity.');
     }
 
-    const canonicalUrl = await fetchCanonicalPullRequestUrl(record);
+    const {
+        canonicalUrl,
+        authorProfileUrl,
+        authorProfileLookupComplete
+    } = await fetchPullRequestMetadata(record);
     let requestPath = route`/2.0/repositories/${record.workspace}/${record.repoSlug}/pullrequests/${record.pullRequestId}/diffstat`;
     const changedFiles = [];
 
@@ -164,6 +220,8 @@ async function fetchDiffstat(record) {
     return {
         ...record,
         canonicalUrl,
+        authorProfileUrl,
+        authorProfileLookupComplete,
         success: true,
         changedFiles
     };
@@ -285,3 +343,4 @@ async function backfill(request) {
 exports.run = run;
 exports.backfill = backfill;
 exports.getCanonicalPullRequestUrl = getCanonicalPullRequestUrl;
+exports.getCanonicalBitbucketProfileUrl = getCanonicalBitbucketProfileUrl;

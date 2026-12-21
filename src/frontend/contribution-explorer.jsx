@@ -4,6 +4,7 @@ import ForgeReconciler, {
   Button,
   DynamicTable,
   Heading,
+  Icon,
   Inline,
   Link,
   Lozenge,
@@ -14,9 +15,25 @@ import ForgeReconciler, {
   Stack,
   Strong,
   Text,
-  Textfield
+  Textfield,
+  xcss
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+
+const surfaceStyle = xcss({
+  borderColor: 'color.border',
+  borderRadius: 'radius.large',
+  borderStyle: 'solid',
+  borderWidth: 'border.width'
+});
+const markSurfaceStyle = xcss({
+  borderColor: 'color.border',
+  borderRadius: 'radius.large',
+  borderStyle: 'solid',
+  borderWidth: 'border.width',
+  boxShadow: 'elevation.shadow.raised'
+});
+const iconTileStyle = xcss({ borderRadius: 'radius.small' });
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const textValue = value => (
@@ -76,6 +93,39 @@ function getPullRequestUrl(pullRequest) {
   }
 
   if (uuidIdentifier(workspace) || uuidIdentifier(repoSlug)) return null;
+  return url.href;
+}
+
+function getBitbucketProfileUrl(value) {
+  if (typeof value !== 'string') return null;
+
+  let url;
+  try {
+    url = new URL(value);
+  } catch (error) {
+    if (error instanceof TypeError) return null;
+    throw error;
+  }
+
+  const pathParts = url.pathname.split('/').filter(Boolean);
+  let accountPath;
+  try {
+    accountPath = decodeURIComponent(pathParts[0] || '');
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname.toLowerCase() !== 'bitbucket.org' ||
+    pathParts.length !== 1 ||
+    !/^[a-z0-9._-]+$/i.test(accountPath) ||
+    uuidIdentifier(accountPath)
+  ) {
+    return null;
+  }
+
   return url.href;
 }
 
@@ -152,7 +202,8 @@ function makeContributorSummary(pullRequests) {
         authored: 0,
         assignedReviews: 0,
         approvals: 0,
-        areas: new Set()
+        areas: new Set(),
+        profileUrl: null
       });
     }
     return contributors.get(key);
@@ -163,6 +214,8 @@ function makeContributorSummary(pullRequests) {
     if (pullRequest.author) {
       const author = getContributor(pullRequest.author);
       author.authored += 1;
+      author.profileUrl = author.profileUrl ||
+        getBitbucketProfileUrl(pullRequest.authorProfileUrl);
       paths.forEach(path => author.areas.add(fileArea(path)));
     }
     for (const reviewer of pullRequest.reviewers || []) {
@@ -213,17 +266,79 @@ function makeAreaSummary(pullRequests) {
   })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function MetricCard({ label, value }) {
+function ContributionMark() {
+  const tileColors = [
+    'color.background.neutral',
+    'color.background.accent.purple.subtler',
+    'color.background.accent.purple.subtle',
+    'color.background.accent.purple.bolder',
+    'color.background.accent.purple.subtlest',
+    'color.background.accent.blue.subtler',
+    'color.background.accent.blue.bolder',
+    'color.background.accent.purple.subtle',
+    'color.background.neutral',
+    'color.background.accent.purple.subtle',
+    'color.background.accent.purple.bolder',
+    'color.background.accent.blue.subtle',
+    'color.background.accent.purple.subtler',
+    'color.background.accent.blue.subtler',
+    'color.background.accent.purple.bolder',
+    'color.background.accent.purple.subtle'
+  ];
+
   return (
     <Box
-      backgroundColor="color.background.neutral"
+      backgroundColor="color.background.discovery"
       padding="space.200"
+      xcss={markSurfaceStyle}
     >
       <Stack space="space.050">
-        <Text>{label}</Text>
-        <Heading size="medium">{value}</Heading>
+        {[0, 1, 2, 3].map(row => (
+          <Inline key={row} space="space.050">
+            {tileColors.slice(row * 4, row * 4 + 4).map((color, column) => (
+              <Box
+                key={`${row}-${column}`}
+                backgroundColor={color}
+                padding="space.100"
+                xcss={iconTileStyle}
+              />
+            ))}
+          </Inline>
+        ))}
       </Stack>
     </Box>
+  );
+}
+
+function ContributorAvatar({ name }) {
+  const initials = String(name || 'Unknown')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part[0] || '')
+    .join('')
+    .toUpperCase();
+
+  return (
+    <Box
+      backgroundColor="color.background.discovery"
+      padding="space.100"
+      xcss={iconTileStyle}
+    >
+      <Heading size="small">{initials}</Heading>
+    </Box>
+  );
+}
+
+function MetricCard({ label, value, glyph }) {
+  return (
+    <Inline space="space.150" alignBlock="center">
+      <Icon glyph={glyph} label="" color="color.icon.accent.purple" />
+      <Stack space="space.050">
+        <Heading size="medium">{value}</Heading>
+        <Text>{label}</Text>
+      </Stack>
+    </Inline>
   );
 }
 
@@ -235,6 +350,7 @@ function PullRequestDetails({ pullRequest, issues, urlAvailable }) {
     <Box
       backgroundColor="color.background.neutral"
       padding="space.200"
+      xcss={surfaceStyle}
     >
       <Stack space="space.200">
         {!urlAvailable && (
@@ -322,6 +438,7 @@ function App() {
   const [contributorFilter, setContributorFilter] = useState('');
   const [areaFilter, setAreaFilter] = useState('');
   const [expandedPullRequestKey, setExpandedPullRequestKey] = useState('');
+  const [pullRequestExplorerOpen, setPullRequestExplorerOpen] = useState(true);
 
   const pullRequests = useMemo(
     () => collectPullRequests(contributions),
@@ -540,7 +657,23 @@ function App() {
   const backfillHasFailures = backfillJob?.status === 'completed_with_failures';
   const backfillIsActive = backfillBusy ||
     ['discovering', 'processing'].includes(backfillJob?.status);
+  const backfillAppearance = backfillHasFailures
+    ? 'removed'
+    : backfillIsActive
+      ? 'inprogress'
+      : 'default';
+  const backfillStatusLabel = backfillJob?.status === 'complete'
+    ? 'Up to date'
+    : backfillJob?.status
+      ? displayStatus(backfillJob.status)
+      : 'Not started';
   const metricValue = value => issueError ? `${value} partial` : value;
+  const backfillTotal = Number(backfillJob?.discoveredCount) || 0;
+  const backfillProcessed = Number(backfillJob?.processedCount) || 0;
+  const backfillFailed = Number(backfillJob?.failedCount) || 0;
+  const backfillProgress = backfillTotal > 0
+    ? Math.min((backfillProcessed + backfillFailed) / backfillTotal, 1)
+    : 0;
   const tableHead = {
     cells: [
       { key: 'pull-request', content: 'Pull request' },
@@ -654,247 +787,438 @@ function App() {
 
   if (pageLoading) {
     return (
-      <Box padding="space.300">
-        <Stack space="space.200">
-          <Inline space="space.100">
-            <Spinner />
-            <Text>Loading project contributions...</Text>
-          </Inline>
+      <Box padding="space.500">
+        <Stack space="space.200" alignBlock="center">
+          <Spinner />
+          <Text>Discovering project contributions...</Text>
         </Stack>
       </Box>
     );
   }
 
   return (
-    <Box padding="space.300">
-      <Stack space="space.300">
-        <Stack space="space.100">
-          <Text>
-            Understand who contributes to this project, what areas they work on, and which pull requests connect their work.
-          </Text>
-        </Stack>
+    <Box padding="space.400">
+      <Stack space="space.400">
+        <Box
+          backgroundColor="color.background.neutral"
+          padding="space.500"
+          xcss={surfaceStyle}
+        >
+          <Stack
+            space="space.200"
+            alignBlock="center"
+            alignInline="center"
+          >
+            <ContributionMark />
+            <Heading size="large">DevTrace</Heading>
+            <Text>
+              Discover the people, code and work behind your project.
+            </Text>
+            <Inline space="space.100" alignBlock="center">
+              <Icon
+                glyph={
+                  backfillHasFailures
+                    ? 'warning'
+                    : backfillIsActive
+                      ? 'refresh'
+                      : 'activity'
+                }
+                label=""
+              />
+              <Lozenge
+                appearance={backfillAppearance}
+              >
+                {backfillStatusLabel}
+              </Lozenge>
+            </Inline>
+          </Stack>
+        </Box>
 
-        <Inline space="space.100">
-          {[
-            { label: 'Pull requests', value: pullRequests.length },
-            { label: 'Jira work items', value: contributions.length },
-            { label: 'Contributors', value: contributors.length },
-            { label: 'Code areas', value: areas.length }
-          ].map(metric => (
-            <MetricCard
-              key={metric.label}
-              label={metric.label}
-              value={issueDataLoaded ? metricValue(metric.value) : '...'}
+        <Box
+          backgroundColor="color.background.neutral"
+          padding="space.300"
+          xcss={surfaceStyle}
+        >
+          <Inline space="space.400" shouldWrap spread="space-between">
+            {[
+              {
+                label: 'Pull requests',
+                value: pullRequests.length,
+                glyph: 'bitbucket-pullrequests'
+              },
+              {
+                label: 'Jira work items',
+                value: contributions.length,
+                glyph: 'issue'
+              },
+              {
+                label: 'Contributors',
+                value: contributors.length,
+                glyph: 'people-group'
+              },
+              {
+                label: 'Code areas',
+                value: areas.length,
+                glyph: 'code'
+              }
+            ].map(metric => (
+              <MetricCard
+                key={metric.label}
+                label={metric.label}
+                value={issueDataLoaded
+                  ? metricValue(metric.value)
+                  : '...'}
+                glyph={metric.glyph}
+              />
+            ))}
+          </Inline>
+        </Box>
+
+        <Box
+          backgroundColor="color.background.neutral"
+          padding="space.300"
+          xcss={surfaceStyle}
+        >
+          <Stack space="space.200">
+            <Inline space="space.200" alignBlock="center" spread="space-between">
+              <Stack space="space.050">
+                <Inline space="space.100" alignBlock="center">
+                  <Icon
+                    glyph={backfillHasFailures ? 'warning' : 'refresh'}
+                    label=""
+                    color="color.icon.accent.purple"
+                  />
+                  <Heading size="medium">Contribution synchronization</Heading>
+                </Inline>
+                <Text>
+                  Pull requests linked to Jira work items in this project.
+                </Text>
+              </Stack>
+              <Button
+                appearance="primary"
+                onClick={() => runBackfill(
+                  backfillHasFailures,
+                  backfillJob
+                )}
+                isDisabled={backfillBusy || loadingIssues}
+              >
+                {backfillBusy
+                  ? 'Refreshing...'
+                  : backfillHasFailures
+                    ? 'Retry failed items'
+                    : backfillIsActive
+                      ? 'Resume collection'
+                      : 'Refresh contributions'}
+              </Button>
+            </Inline>
+
+            <Inline space="space.150" alignBlock="center">
+              <Lozenge
+                appearance={backfillAppearance}
+              >
+                {backfillStatusLabel}
+              </Lozenge>
+              <Text>
+                {backfillTotal > 0
+                  ? `${backfillProcessed} of ${backfillTotal} processed`
+                  : backfillJob
+                    ? 'Waiting for linked pull requests'
+                    : 'No refresh run yet'}
+              </Text>
+              {backfillFailed > 0 && (
+                <Lozenge appearance="removed">
+                  {`${backfillFailed} failed`}
+                </Lozenge>
+              )}
+            </Inline>
+            <ProgressBar
+              ariaLabel="Contribution synchronization progress"
+              value={backfillProgress}
             />
-          ))}
-        </Inline>
+            {backfillError && (
+              <SectionMessage
+                title="Synchronization needs attention"
+                appearance="error"
+              >
+                <Text>{backfillError}</Text>
+              </SectionMessage>
+            )}
+          </Stack>
+        </Box>
 
-        <SectionMessage title="How to read these insights" appearance="information">
+        <SectionMessage
+          appearance="information"
+          title="Reading contribution history"
+        >
           <Text>
-            Historical contributions do not necessarily indicate current ownership. Assigned reviewers are not necessarily approvers.
+            Contributions describe recorded activity, not current ownership.
+            Assigned reviewers are not necessarily approvers.
           </Text>
         </SectionMessage>
 
-        <Inline space="space.200">
-          <Box
-            backgroundColor="color.background.neutral"
-            padding="space.200"
-          >
-            <Stack space="space.200">
-              <Heading size="medium">Contributors</Heading>
-              {contributors.length === 0 ? (
-                <Text>
-                  {issueDataLoaded
-                    ? 'No contributor information is available in the linked pull requests.'
-                    : 'Contributor data is loading.'}
-                </Text>
-              ) : (
-                <Stack space="space.200">
-                  <Text>Select a contributor to explore their activity.</Text>
-                  <Select
-                    name="contributor-filter"
-                    isClearable
-                    isDisabled={contributors.length === 0}
-                    options={contributorOptions}
-                    placeholder="Choose a contributor"
-                    value={contributorOptions.find(
-                      option => option.value === contributorFilter
-                    ) || null}
-                    onChange={option => setContributorFilter(option?.value || '')}
-                  />
-                </Stack>
-              )}
-              {selectedContributor && (
-                <SectionMessage
-                  title={selectedContributor.name}
-                  appearance="information"
+        <Stack space="space.200">
+          <Inline space="space.100" alignBlock="center">
+            <Icon glyph="code" label="" color="color.icon.accent.purple" />
+            <Heading size="large">Contribution landscape</Heading>
+          </Inline>
+          <Text>
+            Explore code areas touched by pull requests and filter the list below.
+          </Text>
+          {areas.length === 0 ? (
+            <Text>No code activity is available yet.</Text>
+          ) : (
+            <Inline space="space.200" shouldWrap>
+              {areas.map(area => (
+                <Box
+                  key={area.name}
+                  backgroundColor="color.background.neutral"
+                  padding="space.300"
+                  xcss={surfaceStyle}
                 >
-                  <Stack space="space.100">
-                    <Inline space="space.100">
-                      <Lozenge>{`${selectedContributor.authored} authored PRs`}</Lozenge>
-                      <Lozenge>{`${selectedContributor.assignedReviews} assigned reviews`}</Lozenge>
-                      <Lozenge appearance={selectedContributor.approvals > 0 ? 'success' : 'neutral'}>
-                        {`${selectedContributor.approvals} approvals`}
+                  <Stack space="space.200">
+                    <Inline space="space.100" alignBlock="center">
+                      <Icon glyph="folder" label="" />
+                      <Heading size="medium">{area.name}</Heading>
+                      <Lozenge appearance="inprogress">
+                        {`${area.pullRequestCount} PRs`}
                       </Lozenge>
                     </Inline>
-                    {selectedContributor.areas.length > 0 ? (
-                      <Text>Areas in authored PRs: {selectedContributor.areas.join(', ')}</Text>
-                    ) : (
-                      <Text>No changed-file areas are available for this contributor yet.</Text>
-                    )}
-                    <Text>The pull-request list below is filtered to this contributor.</Text>
-                  </Stack>
-                </SectionMessage>
-              )}
-            </Stack>
-          </Box>
-
-          <Box
-            backgroundColor="color.background.neutral"
-            padding="space.200"
-          >
-            <Stack space="space.200">
-              <Heading size="medium">Code areas</Heading>
-              <Text>Activity reflects PR authorship and diffstat, not file ownership.</Text>
-              {areas.length === 0 ? (
-                <Text>
-                  {issueDataLoaded
-                    ? 'No changed-file information is available for this project.'
-                    : 'Code-area data is not available yet.'}
-                </Text>
-              ) : areas.map(area => (
-                <Stack key={area.name} space="space.050">
-                  <Inline space="space.100" alignBlock="center">
-                    <Button onClick={() => setAreaFilter(
-                      current => current === area.name ? '' : area.name
-                    )}>
-                      {area.name}
-                    </Button>
                     <Text>
-                      {area.pullRequestCount} {area.pullRequestCount === 1 ? 'PR' : 'PRs'} / {area.fileCount} {area.fileCount === 1 ? 'file' : 'files'}
+                      {`${area.fileCount} ${area.fileCount === 1 ? 'file' : 'files'} touched`}
                     </Text>
-                  </Inline>
-                  <ProgressBar
-                    ariaLabel={`${area.name} pull-request activity`}
-                    value={area.pullRequestCount / maxAreaPullRequests}
-                  />
-                  <Text>
-                    PR authors: {area.contributorNames.length > 0
-                      ? area.contributorNames.join(', ')
-                      : 'Not available'}
-                  </Text>
-                  <Text>Diffstat totals: +{area.linesAdded} / -{area.linesRemoved} lines</Text>
-                </Stack>
+                    <ProgressBar
+                      ariaLabel={`${area.name} activity`}
+                      value={area.pullRequestCount / maxAreaPullRequests}
+                    />
+                    <Text>
+                      Contributors in linked PRs: {area.contributorNames.join(', ') || 'Unknown'}
+                    </Text>
+                    <Inline space="space.100">
+                      <Lozenge appearance="success">
+                        +{area.linesAdded}
+                      </Lozenge>
+                      <Lozenge appearance="removed">
+                        -{area.linesRemoved}
+                      </Lozenge>
+                    </Inline>
+                    <Button
+                      appearance={areaFilter === area.name ? 'primary' : 'default'}
+                      onClick={() => setAreaFilter(
+                        current => current === area.name ? '' : area.name
+                      )}
+                    >
+                      {areaFilter === area.name
+                        ? 'Showing in explorer'
+                        : 'Filter by area'}
+                    </Button>
+                  </Stack>
+                </Box>
               ))}
-            </Stack>
-          </Box>
-        </Inline>
-
-        <Stack space="space.100">
-          <Inline space="space.100" alignBlock="center">
-            <Heading size="medium">Find contributions</Heading>
-            <Text>
-              Showing {filteredPullRequests.length} of {pullRequests.length} pull requests
-            </Text>
-            <Button
-              onClick={() => runBackfill(backfillHasFailures, backfillJob)}
-              isDisabled={backfillBusy || loadingIssues}
-            >
-              {backfillBusy || loadingIssues
-                ? 'Refreshing...'
-                : backfillHasFailures
-                  ? 'Retry refresh'
-                  : backfillIsActive
-                    ? 'Resume refresh'
-                    : 'Refresh contributions'}
-            </Button>
-            {filtersActive && (
-              <Button
-                onClick={() => {
-                  setSearch('');
-                  setStatusFilter('');
-                  setContributorFilter('');
-                  setAreaFilter('');
-                }}
-              >
-                Clear filters
-              </Button>
-            )}
-          </Inline>
-          <Textfield
-            placeholder="Search PR title, PR ID, Jira key, or contributor"
-            value={search}
-            onChange={value => setSearch(textValue(value))}
-          />
-          <Inline space="space.100">
-            <Stack space="space.050">
-              <Text>PR status</Text>
-              <Select
-                name="status-filter"
-                isClearable
-                options={statusOptions}
-                placeholder="All statuses"
-                value={statusOptions.find(option => option.value === statusFilter) || null}
-                onChange={option => setStatusFilter(option?.value || '')}
-              />
-            </Stack>
-            <Stack space="space.050">
-              <Text>Code area</Text>
-              <Select
-                name="area-filter"
-                isClearable
-                options={areaOptions}
-                placeholder="All code areas"
-                value={areaOptions.find(option => option.value === areaFilter) || null}
-                onChange={option => setAreaFilter(option?.value || '')}
-              />
-            </Stack>
-          </Inline>
-          {(backfillError || backfillJob?.lastError) && (
-            <SectionMessage title="Contribution refresh needs attention" appearance="error">
-              <Text>
-                Some contribution data could not be refreshed: {backfillError || backfillJob.lastError}
-              </Text>
-            </SectionMessage>
+            </Inline>
           )}
         </Stack>
 
         <Stack space="space.200">
-          <Heading size="medium">Pull requests and related work</Heading>
-          {loadingIssues && (
-            <Inline space="space.100">
-              <Spinner />
-              <Text>Refreshing contribution details...</Text>
+          <Inline space="space.100" alignBlock="center">
+            <Icon glyph="people-group" label="" color="color.icon.accent.purple" />
+            <Heading size="large">Contributor spotlight</Heading>
+            <Lozenge>{contributors.length}</Lozenge>
+          </Inline>
+          <Text>
+            Explore authoring and review activity. These summaries do not imply ownership.
+          </Text>
+          {contributors.length === 0 ? (
+            <Text>No contributor information is available yet.</Text>
+          ) : (
+            <Inline space="space.200" shouldWrap>
+              {contributors.map(person => (
+                <Box
+                  key={person.key}
+                  backgroundColor="color.background.neutral"
+                  padding="space.250"
+                  xcss={surfaceStyle}
+                >
+                  <Stack space="space.200">
+                    <Inline space="space.150" alignBlock="center">
+                      <ContributorAvatar name={person.name} />
+                      <Stack space="space.050">
+                        <Heading size="medium">
+                          {person.profileUrl
+                            ? (
+                              <Link href={person.profileUrl} openNewTab>
+                                {person.name}
+                              </Link>
+                            )
+                            : person.name}
+                        </Heading>
+                        <Text>{`${person.authored} authored PRs`}</Text>
+                      </Stack>
+                    </Inline>
+                    <Inline space="space.100" shouldWrap>
+                      <Lozenge appearance="inprogress">
+                        {`${person.assignedReviews} reviews`}
+                      </Lozenge>
+                      <Lozenge appearance="success">
+                        {`${person.approvals} approvals`}
+                      </Lozenge>
+                    </Inline>
+                    <Text>
+                      Areas: {person.areas.length
+                        ? person.areas.join(', ')
+                        : 'Not available'}
+                    </Text>
+                    <Button
+                      appearance={
+                        contributorFilter === person.key
+                          ? 'primary'
+                          : 'default'
+                      }
+                      onClick={() => setContributorFilter(
+                        current => current === person.key ? '' : person.key
+                      )}
+                    >
+                      {contributorFilter === person.key
+                        ? 'Showing in explorer'
+                        : 'Filter by contributor'}
+                    </Button>
+                  </Stack>
+                </Box>
+              ))}
             </Inline>
-          )}
-          {issueError && (
-            <SectionMessage title="Could not load project contributions" appearance="error">
-              <Text>{issueError}. Some displayed results may be incomplete.</Text>
-            </SectionMessage>
-          )}
-          {!loadingIssues && issueDataLoaded && filteredPullRequests.length === 0 && (
-            <SectionMessage title="No pull requests found" appearance="information">
-              <Text>
-                {filtersActive
-                  ? 'No pull requests match these filters. Adjust the filters or clear them to see more results.'
-                  : issueError && contributions.length === 0
-                    ? 'The project data could not be loaded, so linked pull requests cannot be determined.'
-                    : 'No linked pull requests were found in the accessible project work items.'}
-              </Text>
-            </SectionMessage>
-          )}
-          {filteredPullRequests.length > 0 && (
-            <DynamicTable
-              caption="Pull requests linked to this Jira project"
-              head={tableHead}
-              rows={tableRows}
-              rowsPerPage={10}
-              label="Project pull requests"
-              isLoading={loadingIssues}
-            />
           )}
         </Stack>
 
+        <Box
+          backgroundColor="color.background.neutral"
+          padding="space.300"
+          xcss={surfaceStyle}
+        >
+          <Stack space="space.200">
+            <Inline space="space.200" alignBlock="center" spread="space-between">
+              <Inline space="space.100" alignBlock="center">
+                <Icon glyph="bitbucket-pullrequests" label="" color="color.icon.accent.purple" />
+                <Heading size="large">Pull request explorer</Heading>
+                <Lozenge appearance="inprogress">
+                  {`${filteredPullRequests.length} / ${pullRequests.length}`}
+                </Lozenge>
+              </Inline>
+              <Button
+                onClick={() => setPullRequestExplorerOpen(open => !open)}
+              >
+                {pullRequestExplorerOpen ? 'Collapse section' : 'Expand section'}
+              </Button>
+            </Inline>
+            {pullRequestExplorerOpen && (
+              <Stack space="space.200">
+                <Text>
+                  Search, filter and expand pull requests linked to this project.
+                </Text>
+                <Textfield
+                  placeholder="Search PRs, Jira issues, files or contributors..."
+                  value={search}
+                  onChange={value => setSearch(textValue(value))}
+                />
+                <Inline space="space.200" shouldWrap alignBlock="end">
+                  <Stack space="space.050">
+                    <Text>PR status</Text>
+                    <Select
+                      name="status-filter"
+                      isClearable
+                      options={statusOptions}
+                      placeholder="All statuses"
+                      value={statusOptions.find(
+                        option => option.value === statusFilter
+                      ) || null}
+                      onChange={option => setStatusFilter(option?.value || '')}
+                    />
+                  </Stack>
+                  <Stack space="space.050">
+                    <Text>Contributor</Text>
+                    <Select
+                      name="contributor-filter"
+                      isClearable
+                      options={contributorOptions}
+                      placeholder="All contributors"
+                      value={contributorOptions.find(
+                        option => option.value === contributorFilter
+                      ) || null}
+                      onChange={option => setContributorFilter(option?.value || '')}
+                    />
+                  </Stack>
+                  <Stack space="space.050">
+                    <Text>Code area</Text>
+                    <Select
+                      name="area-filter"
+                      isClearable
+                      options={areaOptions}
+                      placeholder="All areas"
+                      value={areaOptions.find(
+                        option => option.value === areaFilter
+                      ) || null}
+                      onChange={option => setAreaFilter(option?.value || '')}
+                    />
+                  </Stack>
+                  {filtersActive && (
+                    <Button
+                      onClick={() => {
+                        setSearch('');
+                        setStatusFilter('');
+                        setContributorFilter('');
+                        setAreaFilter('');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                </Inline>
+
+                {selectedContributor && (
+                  <SectionMessage
+                    title={`Contributions by ${selectedContributor.name}`}
+                    appearance="discovery"
+                  >
+                    <Text>
+                      Showing pull requests authored or reviewed by this contributor.
+                    </Text>
+                  </SectionMessage>
+                )}
+              </Stack>
+            )}
+            {issueError && (
+              <SectionMessage
+                title="Some project data could not be loaded"
+                appearance="error"
+              >
+                <Text>{issueError}</Text>
+              </SectionMessage>
+            )}
+            {pullRequestExplorerOpen && (
+              <Stack space="space.200">
+                {loadingIssues && <Spinner />}
+                {!loadingIssues && filteredPullRequests.length === 0 && (
+                  <SectionMessage
+                    title="No matching pull requests"
+                    appearance="information"
+                  >
+                    <Text>
+                      Try changing your filters or clearing your search.
+                    </Text>
+                  </SectionMessage>
+                )}
+                {filteredPullRequests.length > 0 && (
+                  <DynamicTable
+                    caption="Pull requests linked to this Jira project"
+                    head={tableHead}
+                    rows={tableRows}
+                    rowsPerPage={10}
+                    label="Project pull requests"
+                    isLoading={loadingIssues}
+                  />
+                )}
+              </Stack>
+            )}
+          </Stack>
+        </Box>
       </Stack>
     </Box>
   );

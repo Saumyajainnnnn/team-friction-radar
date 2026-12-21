@@ -169,7 +169,7 @@ test('returns no diffstat when a valid Teamwork Graph PR has no KVS record', asy
   }), null);
 });
 
-test('stores the canonical Bitbucket URL alongside its diffstat', async t => {
+test('stores canonical PR and author profile URLs alongside its diffstat', async t => {
   const store = new Map();
   const originalGet = kvs.get;
   const originalSet = kvs.set;
@@ -181,15 +181,20 @@ test('stores the canonical Bitbucket URL alongside its diffstat', async t => {
   });
 
   const canonicalUrl = 'https://bitbucket.org/acme/service/pull-requests/42';
+  const authorProfileUrl = 'https://bitbucket.org/sejal/';
   const saved = await savePullRequestData({
     workspace: 'acme',
     repoSlug: 'service',
     pullRequestId: '42',
     canonicalUrl,
+    authorProfileUrl,
+    authorProfileLookupComplete: true,
     changedFiles: []
   });
 
   assert.equal(saved.canonicalUrl, canonicalUrl);
+  assert.equal(saved.authorProfileUrl, authorProfileUrl);
+  assert.equal(saved.authorProfileLookupComplete, true);
   assert.equal(saved.diffstatStatus, 'complete');
 });
 
