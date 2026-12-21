@@ -439,6 +439,7 @@ function App() {
   const [areaFilter, setAreaFilter] = useState('');
   const [expandedPullRequestKey, setExpandedPullRequestKey] = useState('');
   const [pullRequestExplorerOpen, setPullRequestExplorerOpen] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const pullRequests = useMemo(
     () => collectPullRequests(contributions),
@@ -1223,6 +1224,127 @@ function App() {
                     isLoading={loadingIssues}
                   />
                 )}
+              </Stack>
+            )}
+          </Stack>
+        </Box>
+
+        <Box
+          backgroundColor="color.background.neutral"
+          padding="space.300"
+          xcss={surfaceStyle}
+        >
+          <Stack space="space.200">
+            <Inline space="space.200" alignBlock="center" spread="space-between">
+              <Inline space="space.100" alignBlock="center">
+                <Icon glyph="info" label="" color="color.icon.accent.purple" />
+                <Heading size="medium">Help &amp; Getting Started</Heading>
+              </Inline>
+              <Button onClick={() => setHelpOpen(open => !open)}>
+                {helpOpen ? 'Hide help' : 'Show help'}
+              </Button>
+            </Inline>
+            {helpOpen && (
+              <Stack space="space.200">
+                <Heading size="small">What users need to know</Heading>
+                <Text>
+                  Contribution Explorer helps you explore project contributions,
+                  pull requests, changed files, and their connections to Jira work items.
+                </Text>
+
+                <Heading size="small">1. Connect Jira and Bitbucket</Heading>
+                <Text>
+                  Open your Bitbucket workspace, then go to
+                  <Strong> Workspace settings → Atlassian integrations</Strong>.
+                  Connect your Jira site if it is not already connected. This
+                  lets Jira discover linked development activity through
+                  Teamwork Graph.
+                </Text>
+
+                <Heading size="small">2. Configure our custom Bitbucket connector</Heading>
+                <Text>
+                  Install the Contribution Explorer Bitbucket Forge connector
+                  in the workspace that contains your repositories. It needs
+                  read:pullrequest:bitbucket and read:repository:bitbucket
+                  permissions to fetch pull request information and changed
+                  files.
+                </Text>
+                <Text>
+                  A Forge app admin must configure the connector's backfill
+                  webtrigger URL, the Jira app's receiver URL, and the same
+                  shared secret in both app environments. The connector's
+                  pull-request-created trigger receives events for repositories
+                  in its installed workspace; no separate repository webhook
+                  endpoint is used by this app.
+                </Text>
+
+                <Heading size="small">3. Link development activity to Jira</Heading>
+                <Text>
+                  Include Jira issue keys in branch names, commit messages, or
+                  pull request titles so Jira can associate development activity
+                  with work items.
+                </Text>
+                <Text>
+                  <Strong>Example:</Strong> TFRT-1 Implement Payment API
+                </Text>
+
+                <Heading size="small">4. Synchronize project data</Heading>
+                <Text>
+                  Use <Strong>Load project work</Strong> to load recent Jira
+                  issues for the per-issue lookup. Use
+                  <Strong> Refresh contributions</Strong> to discover linked
+                  project activity and start historical backfill.
+                </Text>
+                <Text>
+                  Historical pull requests are collected through backfill.
+                  New pull request creation events are handled by the custom
+                  Bitbucket connector, which sends PR details to the Jira app.
+                </Text>
+                <Text>
+                  Use <Strong>Resume collection</Strong> to continue an
+                  interrupted synchronization.
+                </Text>
+
+                <Heading size="small">5. Understand the results</Heading>
+                <Text>
+                  <Strong>Contributors:</Strong> PR authors and reviewers.
+                </Text>
+                <Text>
+                  <Strong>Code Areas:</Strong> Files and areas people contribute to.
+                </Text>
+                <Text>
+                  <Strong>Pull Requests:</Strong> PR details and changed files.
+                </Text>
+                <Text>
+                  <Strong>Jira Work Items:</Strong> Related project issues.
+                </Text>
+
+                <Heading size="small">Troubleshooting</Heading>
+                <Text>
+                  <Strong>No PRs?</Strong> Check the Jira–Bitbucket integration,
+                  Jira development links, and current user's Teamwork Graph
+                  access. For new PRs, check connector event delivery.
+                </Text>
+                <Text>
+                  <Strong>No changed files?</Strong> Check connector repository
+                  permissions and access.
+                </Text>
+                <Text>
+                  <Strong>No Jira associations?</Strong> Check issue keys and
+                  Jira development links.
+                </Text>
+                <Text>
+                  <Strong>Sync error?</Strong> Review the displayed error, then
+                  resume the collection or retry failed items.
+                </Text>
+
+                <Text>
+                  <Strong>How it fits together:</Strong> Jira's native
+                  integration and Teamwork Graph discover linked development
+                  activity; the custom connector fetches Bitbucket PR details
+                  and changed files; Contribution Explorer brings that data
+                  together.
+                </Text>
               </Stack>
             )}
           </Stack>
