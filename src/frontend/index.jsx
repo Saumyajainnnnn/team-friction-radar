@@ -3,6 +3,8 @@ import { overview } from './main-ui-kit/historyData';
 import RelatedPages from './main-ui-kit/RelatedPages';
 import History from './main-ui-kit/History';
 import DejaVuLauncher from './main-ui-kit/deja-vu';
+import Forecast from './main-ui-kit/Forecast';
+import Trend from './main-ui-kit/Trend';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, Heading, Inline, Link, ProgressBar, Stack, Strong, Text,
@@ -88,6 +90,8 @@ const Radar = () => {
 ForgeReconciler.render(
   <Stack space="space.300">
     <Radar />
+    <Forecast />
+    <Trend />
     <History />
     <DejaVuLauncher />
   </Stack>
