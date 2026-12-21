@@ -4,6 +4,7 @@ import {
   fetchIssueArtifactsPage,
   fetchProjectIssuePage
 } from './teamwork-graph';
+import { hasReusablePullRequestEnrichment } from './backfill-utils';
 import {
   getBitbucketPullRequestCoordinates,
   getPullRequestData,
@@ -410,15 +411,6 @@ async function processRecords(job, records) {
     });
     await updatePullRequestStatus(job, candidate, 'complete');
   }
-}
-
-export function hasReusablePullRequestEnrichment(stored) {
-  return Boolean(
-    stored?.diffstatStatus === 'complete' &&
-    stored.canonicalUrl &&
-    stored.authorProfileUrl &&
-    stored.authorProfileLookupComplete === true
-  );
 }
 
 async function reconcileJobCounts(job) {

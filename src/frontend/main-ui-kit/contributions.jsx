@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
-import ForgeReconciler, { Heading, Link, LoadingButton, Select, Stack, Text } from '@forge/react';
+import { Box, Heading, Link, LoadingButton, Select, Stack, Text, xcss } from '@forge/react';
 import { requestJira, requestTeamworkGraph, view } from '@forge/bridge';
 import { query } from './graph';
 import { contributions } from './evidence';
 
-function Contributions() {
+const panelStyle = xcss({
+  borderColor: 'color.border',
+  borderRadius: 'radius.large',
+  borderStyle: 'solid',
+  borderWidth: 'border.width'
+});
+
+export default function CodeContributionsPanel() {
   const [items, setItems] = useState([]);
   const [selected, setSelected] = useState(null);
   const [rows, setRows] = useState([]);
@@ -59,20 +66,45 @@ function Contributions() {
     }
   }
 
-  return <Stack space="space.200">
-    <Heading size="medium">Code contributions</Heading>
-    <Text>Search up to 100 recent work items by component, summary or key. Choose one to see linked pull requests.</Text>
-    <LoadingButton isLoading={busy} isDisabled={busy} onClick={loadProject}>Load project work</LoadingButton>
-    {items.length > 0 && <Select inputId="work" placeholder="Find a work item" options={items}
-      value={selected} isDisabled={busy} onChange={lookup} />}
-    {selected && <Link href={selected.href} openNewTab>{selected.label}</Link>}
-    {message && <Text>{message}</Text>}
-    {rows.map(row => <Stack key={row.url} space="space.050">
-      <Link href={row.url} openNewTab>{row.title}</Link>
-      <Text>Author · {row.author}</Text>
-      <Text>Reviews · {row.reviews.join(', ') || 'No visible review decisions'}</Text>
-    </Stack>)}
-  </Stack>;
+  return (
+    <Box
+      backgroundColor="color.background.neutral"
+      padding="space.300"
+      xcss={panelStyle}
+    >
+      <Stack space="space.200">
+        <Heading size="medium">Code contributions</Heading>
+        <Text>
+          Look up linked pull requests for one Jira work item. Load up to 100
+          recent project items, then search by key, component, or summary.
+        </Text>
+        <LoadingButton
+          isLoading={busy}
+          isDisabled={busy}
+          onClick={loadProject}
+        >
+          Load project work
+        </LoadingButton>
+        {items.length > 0 && (
+          <Select
+            inputId="work"
+            placeholder="Find a work item"
+            options={items}
+            value={selected}
+            isDisabled={busy}
+            onChange={lookup}
+          />
+        )}
+        {selected && <Link href={selected.href} openNewTab>{selected.label}</Link>}
+        {message && <Text>{message}</Text>}
+        {rows.map(row => (
+          <Stack key={row.url} space="space.050">
+            <Link href={row.url} openNewTab>{row.title}</Link>
+            <Text>Author · {row.author}</Text>
+            <Text>Reviews · {row.reviews.join(', ') || 'No visible review decisions'}</Text>
+          </Stack>
+        ))}
+      </Stack>
+    </Box>
+  );
 }
-
-ForgeReconciler.render(<Contributions />);

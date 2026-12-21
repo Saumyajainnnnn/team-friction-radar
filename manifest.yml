@@ -105,10 +105,12 @@ modules:
           required: false
           description: Jira issue key, for example PROJ-123.
   jira:projectPage:
-    - key: radar-contributions
-      resource: contributions
+    - key: contribution-explorer-page
+      resource: contribution
       render: native
-      title: Code contributions
+      resolver:
+        function: contribution-resolver
+      title: Contribution Explorer
   jira:issuePanel:
     - key: jira-issue-panel
       resource: radar-history
@@ -178,19 +180,10 @@ modules:
       urlFormat: v2
       response:
         type: dynamic
-  jira:projectPage:
-    - key: contribution-explorer-page
-      resource: contribution
-      render: native
-      resolver:
-        function: contribution-resolver
-      title: Contribution Explorer
 
 resources:
   - key: main
     path: src/frontend/index.jsx
-  - key: contributions
-    path: src/frontend/main-ui-kit/contributions.jsx
   - key: radar-history
     path: src/frontend/main-ui-kit/jira-issue-panel.jsx
   - key: org-deja-vu-ui
@@ -201,6 +194,11 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - read:jira-user
+    - read:object:jira
+    - write:object:jira
+    - search:confluence
+    - read:page:confluence
     - read:graph:issue:jira
     - read:graph:project:jira
     - read:graph:user:atlassian
@@ -210,15 +208,6 @@ permissions:
     fetch:
       backend:
         - address: '*.webtrigger.atlassian.app'
-
-    - read:jira-user
-    - read:object:jira
-    - write:object:jira
-    - search:confluence
-    - read:page:confluence
-    - storage:app
-    - read:graph:issue:jira
-    - read:graph:pull-request:external
 app:
   compatibility:
     jira:
@@ -229,5 +218,5 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
-  id: ari:cloud:ecosystem::app/3fa27e3e-52ab-4f44-957a-62f99cef8512
+  id: ari:cloud:ecosystem::app/e754a280-98a5-474d-bb8c-6d41f6e760c8
 

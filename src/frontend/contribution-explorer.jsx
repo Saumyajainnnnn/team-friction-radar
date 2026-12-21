@@ -19,6 +19,7 @@ import ForgeReconciler, {
   xcss
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import CodeContributionsPanel from './main-ui-kit/contributions';
 
 const surfaceStyle = xcss({
   borderColor: 'color.border',
@@ -832,6 +833,8 @@ function App() {
             </Inline>
           </Stack>
         </Box>
+
+        <CodeContributionsPanel />
 
         <Box
           backgroundColor="color.background.neutral"
