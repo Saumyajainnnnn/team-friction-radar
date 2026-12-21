@@ -1,0 +1,34 @@
+permissions:
+  scopes:
+    - read:pullrequest:bitbucket
+    - read:repository:bitbucket
+  external:
+    fetch:
+      backend:
+        - address: '*.webtrigger.atlassian.app'
+
+modules:
+  trigger:
+    - key: pull-request-created
+      function: my-function
+      events:
+        - avi:bitbucket:created:pullrequest
+  webtrigger:
+    - key: backfill-bitbucket-prs
+      function: backfill-handler
+      urlFormat: v2
+      response:
+        type: dynamic
+
+  function:
+    - key: my-function
+      handler: index.run
+    - key: backfill-handler
+      handler: index.backfill
+
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/19a69b3d-6345-4b40-a05a-5078e0790176

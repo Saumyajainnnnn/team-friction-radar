@@ -53,3 +53,7 @@ Thumbs.db
 
 # Keep the separately versioned feature source out of this repository; its integrated code lives under src/.
 /Org-D-j-Vu/
+
+IMPLEMENTATION_OVERVIEW.md
+
+tests/
