@@ -31,7 +31,8 @@ export function contributions(response) {
   const edges = response.data?.requests?.edges;
   if (response.errors?.length || !Array.isArray(edges)) throw new Error('Graph query failed');
   const requests = new Map();
-  for (const { node: data } of edges) {
+  for (const edge of edges) {
+    const data = edge?.node;
     if (!data || !/^https:\/\/[^/\s]+\//i.test(data.url)) continue;
     // A requested review alone is not evidence that someone reviewed code.
     const reviews = (data.reviewers || []).flatMap(review => {

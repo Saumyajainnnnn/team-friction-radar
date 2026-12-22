@@ -1,11 +1,13 @@
 import { createIndex, read } from './pageBridge';
 import { titleMatches, withPageFallback, searchError } from './pageSearch';
 import React, { useEffect, useState } from 'react';
-import { Heading, Label, Link, LoadingButton, Stack, Text, Textfield } from '@forge/react';
+import demo from '../../../demo/radar-demo-data.json';
+import { Button, Box, Strong, Heading, Label, Link, LoadingButton, Stack, Text, Textfield } from '@forge/react';
 import { requestJira, view } from '@forge/bridge';
-import { keywords, pages, searchPath } from './evidence';
+import { keywords, pages, searchPath, findingSearch, rankPages } from './evidence';
 
 export default function History({ issuePanel }) {
+  const [preview, setPreview] = useState(false);
   const [topic, setTopic] = useState('');
   const [busy, setBusy] = useState(Boolean(issuePanel));
   const [message, setMessage] = useState('');
@@ -36,12 +38,26 @@ export default function History({ issuePanel }) {
       const result = await withPageFallback(() => read(searchPath(words)), async () => {
         const index = await createIndex()();
         count = index.results.length;
+        // A Jira key is usually in the body, outside the title index.
+        // Resolve only visible summaries and apply the same ranking as the dashboard.
+        const key = topic.trim().toUpperCase();
+        if (/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
+          const response = await requestJira('/rest/api/3/issue/' + key + '?fields=summary');
+          if (response.ok) {
+            const summary = (await response.json()).fields?.summary;
+            const plan = findingSearch([{ key, summary }]);
+            if (plan) {
+              const ranked = rankPages(plan.topics, pages(index.results, siteUrl));
+              return { ranked };
+            }
+          }
+        }
         return { results: titleMatches(index, words).slice(0, 8) };
       });
-      const rows = pages(result.results, siteUrl);
+      const rows = result.ranked || pages(result.results, siteUrl);
       setMatches(rows);
       const note = count === undefined ? '' : 'Full search unavailable. Checked ' + count + ' visible page titles. ';
-      setMessage(note + (rows.length ? 'Pages matching all terms.' : 'No matches. Try fewer terms.'));
+      setMessage(note + (rows.length ? (result.ranked ? 'Titles related to the Jira summary.' : 'Pages matching all terms.') : 'No matches. Try fewer terms.'));
     } catch (error) {
       setMessage(searchError(error));
     } finally {
@@ -61,5 +77,18 @@ export default function History({ issuePanel }) {
       <Link href={page.url} openNewTab>{page.title}</Link>
       {page.date && <Text>Updated {page.date}</Text>}
     </Stack>)}
+    {!issuePanel && <Stack space="space.100">
+      <Button onClick={() => setPreview(value => !value)}>
+        {preview ? 'Hide fictional cases' : 'Preview 10 fictional cases'}
+      </Button>
+      {preview && <Text>These examples come from the bundled demo dataset. They are separate from live Confluence results.</Text>}
+      {preview && demo.pages.map(page => <Box key={page.id} backgroundColor="color.background.neutral" padding="space.150">
+        <Stack space="space.075">
+          <Text><Strong>{page.title}</Strong></Text>
+          <Text>{page.outcome} - {page.reason}</Text>
+          <Text>{page.body}</Text>
+        </Stack>
+      </Box>)}
+    </Stack>}
   </Stack>;
 }

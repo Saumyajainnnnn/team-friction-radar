@@ -126,3 +126,9 @@ test('dashboard counts overlapping work only once and sorts by reach', () => {
   assert.equal(result.affected,2);
   assert.deepEqual(result.groups.map(g=>g.count),[2,1]);
 });
+
+test('missing Graph edges preserve other visible pull requests', () => {
+  const node = {url:'https://example.org/pr/4',title:'Visible pull request'};
+  const edges = [null, {node:null}, {node:{}}, {node}];
+  assert.deepEqual(contributions({data:{requests:{edges}}}).map(row => row.title), [node.title]);
+});

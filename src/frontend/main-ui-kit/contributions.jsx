@@ -58,7 +58,11 @@ export default function CodeContributionsPanel() {
       const requests = contributions(result);
       setRows(requests);
       if (result.data.requests.pageInfo?.hasNextPage) setMessage('Showing the first 25 linked pull requests.');
-      if (!requests.length) setMessage('No visible linked pull requests. Check connector coverage and graph permissions.');
+      // Some connectors expose a relationship without granting access to the PR.
+      // Keep the Jira link available and never infer authors from the issue owner.
+      const hidden = result.data.requests.edges.some(edge => !/^https:\/\/[^/\s]+\//i.test(edge?.node?.url || ''));
+      if (hidden) setMessage('Some linked pull request details are unavailable. Open the work item above and check Development.');
+      else if (!requests.length) setMessage('No visible linked pull requests. Check connector coverage and graph permissions.');
     } catch {
       setMessage('Teamwork Graph lookup failed. Check your graph access, then retry.');
     } finally {
