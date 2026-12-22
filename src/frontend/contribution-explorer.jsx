@@ -27,16 +27,19 @@ const surfaceStyle = xcss({
   borderStyle: 'solid',
   borderWidth: 'border.width'
 });
-// Fixed card width keeps every landscape and spotlight card uniform across rows.
+// Fixed 300px width keeps cards uniform across rows while maxWidth lets them shrink on narrow viewports.
 const cardSurfaceStyle = xcss({
   borderColor: 'color.border',
   borderRadius: 'radius.large',
   borderStyle: 'solid',
   borderWidth: 'border.width',
   width: '300px',
-  minWidth: '300px',
-  maxWidth: '300px',
+  maxWidth: '100%',
   overflow: 'hidden'
+});
+const tableScrollStyle = xcss({
+  maxWidth: '100%',
+  overflowX: 'auto'
 });
 const markSurfaceStyle = xcss({
   borderColor: 'color.border',
@@ -384,7 +387,7 @@ function PullRequestDetails({ pullRequest, issues, urlAvailable }) {
           </SectionMessage>
         )}
 
-        <Inline space="space.200">
+        <Inline space="space.200" rowSpace="space.200" shouldWrap>
           <Stack space="space.100">
             <Heading size="small">Review activity</Heading>
             {reviewers.length === 0
@@ -400,6 +403,7 @@ function PullRequestDetails({ pullRequest, issues, urlAvailable }) {
                     key={`${reviewer.user?.id || 'reviewer'}-${index}`}
                     space="space.100"
                     alignBlock="center"
+                    shouldWrap
                   >
                     <Text>{displayName(reviewer.user)}</Text>
                     <Lozenge appearance={appearance}>
@@ -421,7 +425,7 @@ function PullRequestDetails({ pullRequest, issues, urlAvailable }) {
             ) : changedFiles.map((file, index) => (
               <Stack key={`${file.path || 'file'}-${index}`} space="space.050">
                 <Text><Strong>{file.path || 'File path unavailable'}</Strong></Text>
-                <Inline space="space.100" alignBlock="center">
+                <Inline space="space.100" alignBlock="center" shouldWrap>
                   <Lozenge>{displayStatus(file.status || 'changed')}</Lozenge>
                   <Lozenge appearance="success">{`+${file.linesAdded || 0}`}</Lozenge>
                   <Lozenge appearance="removed">{`-${file.linesRemoved || 0}`}</Lozenge>
@@ -865,7 +869,7 @@ function App() {
           padding="space.300"
           xcss={surfaceStyle}
         >
-          <Inline space="space.400" shouldWrap spread="space-between">
+          <Inline space="space.400" rowSpace="space.200" shouldWrap spread="space-between">
             {[
               {
                 label: 'Pull requests',
@@ -906,7 +910,7 @@ function App() {
           xcss={surfaceStyle}
         >
           <Stack space="space.200">
-            <Inline space="space.200" alignBlock="center" spread="space-between">
+            <Inline space="space.200" rowSpace="space.150" alignBlock="center" spread="space-between" shouldWrap>
               <Stack space="space.050">
                 <Inline space="space.100" alignBlock="center">
                   <Icon
@@ -938,7 +942,7 @@ function App() {
               </Button>
             </Inline>
 
-            <Inline space="space.150" alignBlock="center">
+            <Inline space="space.150" rowSpace="space.100" alignBlock="center" shouldWrap>
               <Lozenge
                 appearance={backfillAppearance}
               >
@@ -993,7 +997,7 @@ function App() {
           {areas.length === 0 ? (
             <Text>No code activity is available yet.</Text>
           ) : (
-            <Inline space="space.200" shouldWrap alignBlock="stretch">
+            <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
               {areas.map(area => (
                 <Box
                   key={area.name}
@@ -1002,7 +1006,7 @@ function App() {
                   xcss={cardSurfaceStyle}
                 >
                   <Stack space="space.200">
-                    <Inline space="space.100" alignBlock="center">
+                    <Inline space="space.100" alignBlock="center" shouldWrap>
                       <Icon glyph="folder" label="" />
                       <Heading size="medium">{area.name}</Heading>
                       <Lozenge appearance="inprogress">
@@ -1056,7 +1060,7 @@ function App() {
           {contributors.length === 0 ? (
             <Text>No contributor information is available yet.</Text>
           ) : (
-            <Inline space="space.200" shouldWrap alignBlock="stretch">
+            <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
               {contributors.map(person => (
                 <Box
                   key={person.key}
@@ -1065,7 +1069,7 @@ function App() {
                   xcss={cardSurfaceStyle}
                 >
                   <Stack space="space.200">
-                    <Inline space="space.150" alignBlock="center">
+                    <Inline space="space.150" rowSpace="space.100" alignBlock="center" shouldWrap>
                       {person.profileUrl
                         ? (
                           <Link href={person.profileUrl} openNewTab>
@@ -1126,8 +1130,8 @@ function App() {
           xcss={surfaceStyle}
         >
           <Stack space="space.200">
-            <Inline space="space.200" alignBlock="center" spread="space-between">
-              <Inline space="space.100" alignBlock="center">
+            <Inline space="space.200" rowSpace="space.150" alignBlock="center" spread="space-between" shouldWrap>
+              <Inline space="space.100" alignBlock="center" shouldWrap>
                 <Icon glyph="bitbucket-pullrequests" label="" color="color.icon.accent.purple" />
                 <Heading size="large">Pull request explorer</Heading>
                 <Lozenge appearance="inprogress">
@@ -1150,7 +1154,7 @@ function App() {
                   value={search}
                   onChange={value => setSearch(textValue(value))}
                 />
-                <Inline space="space.200" shouldWrap alignBlock="end">
+                <Inline space="space.200" rowSpace="space.150" shouldWrap alignBlock="end">
                   <Stack space="space.050">
                     <Text>PR status</Text>
                     <Select
@@ -1238,14 +1242,16 @@ function App() {
                   </SectionMessage>
                 )}
                 {filteredPullRequests.length > 0 && (
-                  <DynamicTable
-                    caption="Pull requests linked to this Jira project"
-                    head={tableHead}
-                    rows={tableRows}
-                    rowsPerPage={10}
-                    label="Project pull requests"
-                    isLoading={loadingIssues}
-                  />
+                  <Box xcss={tableScrollStyle}>
+                    <DynamicTable
+                      caption="Pull requests linked to this Jira project"
+                      head={tableHead}
+                      rows={tableRows}
+                      rowsPerPage={10}
+                      label="Project pull requests"
+                      isLoading={loadingIssues}
+                    />
+                  </Box>
                 )}
               </Stack>
             )}
@@ -1258,8 +1264,8 @@ function App() {
           xcss={surfaceStyle}
         >
           <Stack space="space.200">
-            <Inline space="space.200" alignBlock="center" spread="space-between">
-              <Inline space="space.100" alignBlock="center">
+            <Inline space="space.200" rowSpace="space.150" alignBlock="center" spread="space-between" shouldWrap>
+              <Inline space="space.100" alignBlock="center" shouldWrap>
                 <Icon glyph="info" label="" color="color.icon.accent.purple" />
                 <Heading size="medium">Help &amp; Getting Started</Heading>
               </Inline>
