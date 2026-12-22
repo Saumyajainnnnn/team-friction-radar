@@ -13,17 +13,16 @@ Team Friction Radar is an Atlassian Forge platform for spotting recurring delive
 - **User-Triggered Reminders**: Lets viewers post a reminder comment directly on a relevant Jira issue from any finding (never automatic).
 
 ### Contribution Visibility
-- **Contribution Explorer (Jira Project Page)**: Pages through the project's Jira work items, queries **Atlassian Teamwork Graph** for linked pull requests, and enriches them with Bitbucket diffstats:
-  - **Contribution Landscape**: Shows all code areas touched across linked PRs, with file counts, PR activity bars, contributors, and `+`/`-` line counts.
-  - **Contributor Spotlight**: Summarizes authored PRs, assigned reviews, approvals, code areas, and Bitbucket profile links (when Bitbucket provides a usable HTTPS `bitbucket.org` profile URL).
-  - **Pull Request Explorer**: Searchable, filterable, and expandable PR table with canonical Bitbucket PR links, Jira issue links, reviewer statuses, and per-file diffstats.
-  - **Resumable Synchronization**: Tracks backfill progress, processed/total and failed counts, and supports refresh, resume, and retry-failed actions.
-- **Code Contributions (Embedded in Contribution Explorer)**: Per-issue quick lookup that loads up to 100 recent project work items and queries the curated Teamwork Graph connection `jiraWorkItemLinkedExternalPullRequests` for up to 25 linked PRs and recorded review decisions.
+- **Contribution Explorer (Jira Project Page)**: Pages through project work items and queries **Atlassian Teamwork Graph** for linked PRs, enriching them with Bitbucket diffstats when connected.
+- **Contribution Landscape & Contributor Spotlight**: Visualizes code areas touched (`+`/`-` lines, file counts) alongside each contributor's authored PRs, assigned reviews, and approvals.
+- **Pull Request Explorer & Synchronization**: Searchable, filterable, expandable PR table with canonical Bitbucket/Jira links and resumable backfill progress controls.
+- **Code Contributions (Embedded Lookup)**: Per-issue quick lookup for up to 100 recent work items, querying `jiraWorkItemLinkedExternalPullRequests` for up to 25 linked PRs and review decisions.
 
 ### Institutional Memory & AI Assistance
-- **Seen Before in Confluence (Jira Issue Panel)**: Suggests up to six editable search terms from the Jira issue summary and returns up to eight recently updated Confluence pages matching all terms.
-- **Org Déjà Vu (Jira Issue Panel, Confluence Byline & Global Page)**: Searches accessible Jira issues and Confluence pages by topic phrase, issue key, or page ID—broadening to keyword fallback when exact matches are empty—and summarizes up to three related results with source links and evidence via Rovo.
-- **Friction Radar Rovo Agent**: Explains Friction Radar findings and surfaces related historical evidence when available.
+- **Org Déjà Vu (Jira Issue Panel, Confluence Byline & Global Page)**: Searches accessible Jira issues and Confluence pages by topic phrase, issue key, or page ID to surface related past work.
+- **Smart Search & Keyword Fallback**: Derives search phrases from issue summaries or page titles, tries full-text search first, broadens to keywords when empty, and reports failures per source.
+- **Déjà Vu Rovo Assistant**: Summarizes up to three related results with source links and evidence—distinguishing documented outcomes from unknown ones—with optional private 
+- **Seen Before in Confluence & Friction Radar Rovo**: Suggests up to six editable search terms from a Jira issue summary (up to eight matching Confluence pages) and explains Friction Radar findings with historical context.
 
 ---
 
