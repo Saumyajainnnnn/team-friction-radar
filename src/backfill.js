@@ -164,14 +164,16 @@ async function addDiscoveredPullRequest(job, issue, pullRequest) {
 
 async function getAllPullRequestArtifacts(issue) {
   const pullRequests = [];
+  let partial = false;
   let after = null;
   let hasNextPage = true;
 
   while (hasNextPage) {
     const page = await fetchIssueArtifactsPage(issue.id, after);
+    partial ||= Boolean(page.incomplete || page.edges?.some(edge => !edge?.node));
     pullRequests.push(
       ...(page.edges || [])
-        .filter(edge => edge.node.__typename === 'ExternalPullRequest')
+        .filter(edge => edge?.node?.__typename === 'ExternalPullRequest')
         .map(edge => edge.node)
     );
 
@@ -182,23 +184,24 @@ async function getAllPullRequestArtifacts(issue) {
     }
   }
 
-  return pullRequests;
+  return { pullRequests, partial };
 }
 
 async function discoverPage(job, context, cursor) {
   const page = await fetchProjectIssuePage(context, cursor, DISCOVERY_PAGE_SIZE);
-  const issues = (page.edges || []).map(edge => edge.node);
+  const issues = (page.edges || []).map(edge => edge?.node).filter(Boolean);
 
   for (let index = 0; index < issues.length; index += 3) {
     const group = issues.slice(index, index + 3);
     const artifactsByIssue = await Promise.all(
       group.map(async issue => ({
         issue,
-        pullRequests: await getAllPullRequestArtifacts(issue)
+        ...await getAllPullRequestArtifacts(issue)
       }))
     );
 
-    for (const { issue, pullRequests } of artifactsByIssue) {
+    for (const { issue, pullRequests, partial } of artifactsByIssue) {
+      if (partial) job.incompleteDiscovery = true;
       for (const pullRequest of pullRequests) {
         await addDiscoveredPullRequest(job, issue, pullRequest);
       }

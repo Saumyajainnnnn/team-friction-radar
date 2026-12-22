@@ -132,3 +132,71 @@ test('missing Graph edges preserve other visible pull requests', () => {
   const edges = [null, {node:null}, {node:{}}, {node}];
   assert.deepEqual(contributions({data:{requests:{edges}}}).map(row => row.title), [node.title]);
 });
+
+import { lookupPullRequests } from './src/frontend/main-ui-kit/graph.js';
+
+test('partial Graph errors keep usable author and review fields', async () => {
+  const node = { url:'https://example.org/p/1', author:{name:'Ana'},
+    reviewers:[null,{approvalStatus:'APPROVED',user:{name:'Jo'}}] };
+  const reply = {errors:[{path:['requests','edges',1]}],data:{requests:{edges:[{node},null]}}};
+  const result = await lookupPullRequests(async () => reply, {key:'A-1'}, []);
+  assert.equal(result.rows[0].author, 'Ana');
+  assert.deepEqual(result.rows[0].reviews, ['Jo (approved)']);
+  assert.match(result.message, /unavailable/);
+});
+
+test('failed Graph lookup can only reuse the selected work item from this scan', async () => {
+  const records = [{issue:{key:'A-1'},pullRequests:[{url:'https://example.org/p/2',authorDisplayName:'Ann'}]}];
+  const fail = async () => { throw new Error('Unavailable'); };
+  const result = await lookupPullRequests(fail, {key:'A-1'}, records);
+  assert.equal(result.rows[0].author, 'Ann');
+  assert.match(result.message, /project scan/);
+  await assert.rejects(lookupPullRequests(fail, {key:'A-2'}, records));
+});
+
+import { developmentSummary } from './src/frontend/main-ui-kit/graph.js';
+
+test('Jira cached development counts are separate from Graph details', () => {
+  const overall = {count:2,state:'OPEN',stateCount:2};
+  const data = {cachedValue:{summary:{pullrequest:{overall}}},isStale:true};
+  assert.equal(developmentSummary('{pullrequest={}, json=' + JSON.stringify(data) + '}'), 'Jira cached summary: 2 open pull requests.');
+  assert.equal(developmentSummary('bad'), '');
+});
+
+test('throttling is distinct from access failure', async () => {
+  const result = await lookupPullRequests(async () => ({errors:[{message:'Rate limit exceeded'}]}), {key:'A-1'}, []);
+  assert.match(result.message, /rate limited/);
+});
+
+test('missing person fields permit a single links-only retry', async () => {
+  let calls = 0;
+  const result = await lookupPullRequests(async query => {
+    if (++calls === 1) return { errors:[{message:'returned a null value'}] };
+    assert.doesNotMatch(query, /author|reviewers/);
+    return {data:{requests:{edges:[{node:{title:'Example',url:'https://example.org/pr/1'}}]}}};
+  }, {key:'A-1'}, []);
+  assert.equal(calls, 2);
+  assert.equal(result.rows[0].title, 'Example');
+});
+
+import { recoverLinkedPage } from './src/linked-page.js';
+
+test('a null Graph node reported by One Atlas does not stop sync', () => {
+  const message = "The field at path '/jiraWorkItemLinkedExternalPullRequests/edges[0]/node' was declared as a non null type, but returned a null value.";
+  const errors = [{message}];
+  assert.deepEqual(recoverLinkedPage({errors, data:null}), {
+    edges:[], pageInfo:{hasNextPage:false}, incomplete:true
+  });
+  const edge = {node:{id:'pr1'}};
+  const page = {edges:[null,edge],pageInfo:{hasNextPage:true,endCursor:'next'}};
+  const result = recoverLinkedPage({errors,data:{jiraWorkItemLinkedExternalPullRequests:page}});
+  assert.deepEqual(result.edges,[edge]);
+  assert.equal(result.pageInfo.endCursor,'next');
+  assert.equal(result.incomplete,true);
+});
+
+test('denials and throttling do not become empty Graph pages', () => {
+  for (const message of ['Forbidden','Rate limit exceeded','Invalid query']) {
+    assert.equal(recoverLinkedPage({errors:[{message}]}),null);
+  }
+});

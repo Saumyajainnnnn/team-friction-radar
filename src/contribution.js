@@ -21,14 +21,16 @@ const MAX_CALLBACK_RECORDS = 5;
 
 async function getAllPullRequestArtifacts(issue) {
   const pullRequests = [];
+  let partial = false;
   let after = null;
   let hasNextPage = true;
 
   while (hasNextPage) {
     const page = await fetchIssueArtifactsPage(issue.id, after);
+    partial ||= Boolean(page.incomplete || page.edges?.some(edge => !edge?.node));
     pullRequests.push(
       ...(page.edges || [])
-        .filter(edge => edge.node.__typename === 'ExternalPullRequest')
+        .filter(edge => edge?.node?.__typename === 'ExternalPullRequest')
         .map(edge => edge.node)
     );
 
@@ -40,7 +42,7 @@ async function getAllPullRequestArtifacts(issue) {
     }
   }
 
-  return pullRequests;
+  return { pullRequests, partial };
 }
 
 function getAuthorizationHeader(request) {
@@ -80,12 +82,32 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
     pullRequestCount: 0,
     canonicalUrlCount: 0,
     graphUrlFallbackCount: 0,
-    fallbackExamples: []
+    authorsVisible: 0,
+    reviewDecisionsVisible: 0
   };
-  const records = await Promise.all(issueEdges.map(async ({ node: issue }) => {
-    const pullRequests = await getAllPullRequestArtifacts(issue);
+  // Keep a failed issue visible as an incomplete scan without losing its siblings.
+  let incomplete = issueEdges.filter(edge => !edge?.node).length;
+  const visible = issueEdges.filter(edge => edge?.node);
+  const records = await Promise.all(visible.map(async ({ node: issue }) => {
+    let pullRequests;
+    let partial = false;
+    try {
+      const result = await getAllPullRequestArtifacts(issue);
+      pullRequests = result.pullRequests;
+      partial = result.partial || !pullRequests.length;
+      if (partial) incomplete++;
+    } catch {
+      incomplete++;
+      return { issue: { key: issue.key, summary: issue.summary }, pullRequests: [], partial: true };
+    }
     const enrichedPullRequests = await Promise.all(pullRequests.map(async pullRequest => {
-      const coordinates = getBitbucketPullRequestCoordinates(pullRequest);
+      let coordinates;
+      try {
+        coordinates = getBitbucketPullRequestCoordinates(pullRequest);
+      } catch {
+        // Noncanonical links cannot safely be used as storage identities.
+        coordinates = null;
+      }
       const stored = coordinates ? await getPullRequestData(coordinates) : null;
       const diffstat = stored ? formatDiffstat(stored.changedFiles) : null;
       urlDiagnostics.pullRequestCount += 1;
@@ -93,13 +115,11 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
         urlDiagnostics.canonicalUrlCount += 1;
       } else {
         urlDiagnostics.graphUrlFallbackCount += 1;
-        if (urlDiagnostics.fallbackExamples.length < 5) {
-          urlDiagnostics.fallbackExamples.push({
-            pullRequestId: coordinates?.pullRequestId || pullRequest.pullRequestId || null,
-            graphUrl: pullRequest.url || null
-          });
-        }
       }
+      if (stored?.authorDisplayName || pullRequest.author?.name) urlDiagnostics.authorsVisible++;
+      urlDiagnostics.reviewDecisionsVisible += (pullRequest.reviewers || []).filter(
+        review => review?.user?.name && ['APPROVED', 'NEEDSWORK'].includes(review.approvalStatus)
+      ).length;
 
       return {
         id: pullRequest.id,
@@ -114,7 +134,7 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
         author: pullRequest.author || null,
         authorDisplayName: stored?.authorDisplayName || null,
         authorProfileUrl: stored?.authorProfileUrl || null,
-        reviewers: (pullRequest.reviewers || []).map(reviewer => ({
+        reviewers: (pullRequest.reviewers || []).filter(Boolean).map(reviewer => ({
           approvalStatus: reviewer.approvalStatus,
           user: reviewer.user || null
         })),
@@ -127,13 +147,15 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
 
     return {
       issue: { key: issue.key, summary: issue.summary },
+      partial,
       pullRequests: enrichedPullRequests
     };
   }));
 
-  console.info('Contribution Explorer pull-request URL resolution.', urlDiagnostics);
+  console.info('Contribution Explorer visibility counts', { ...urlDiagnostics, incomplete });
   return {
-    contributions: records,
+    contributions: records.filter(Boolean),
+    incomplete,
     nextCursor: page.pageInfo?.hasNextPage ? page.pageInfo.endCursor : null
   };
 });

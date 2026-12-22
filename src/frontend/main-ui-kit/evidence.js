@@ -29,14 +29,14 @@ export function pages(results, site) {
 
 export function contributions(response) {
   const edges = response.data?.requests?.edges;
-  if (response.errors?.length || !Array.isArray(edges)) throw new Error('Graph query failed');
+  if (!Array.isArray(edges) || (response.errors?.length && !edges.length)) throw new Error('Graph query failed');
   const requests = new Map();
   for (const edge of edges) {
     const data = edge?.node;
     if (!data || !/^https:\/\/[^/\s]+\//i.test(data.url)) continue;
     // A requested review alone is not evidence that someone reviewed code.
     const reviews = (data.reviewers || []).flatMap(review => {
-      const name = review?.user?.displayName;
+      const name = review?.user?.name || review?.user?.displayName;
       if (!name) return [];
       if (review.approvalStatus === 'APPROVED') return [name + ' (approved)'];
       if (review.approvalStatus === 'NEEDSWORK') return [name + ' (requested changes)'];
@@ -44,7 +44,7 @@ export function contributions(response) {
     });
     requests.set(data.url, {
       title: data.title || data.displayName || 'Pull request', url: data.url,
-      author: data.author?.displayName || 'Author unavailable', reviews
+      author: data.authorDisplayName || data.author?.name || data.author?.displayName || 'Author unavailable', reviews
     });
   }
   return [...requests.values()];

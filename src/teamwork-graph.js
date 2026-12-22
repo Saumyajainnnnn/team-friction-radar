@@ -1,4 +1,5 @@
-import api from '@forge/api';
+import { recoverLinkedPage } from './linked-page.js';
+import api, { route } from '@forge/api';
 
 const PULL_REQUEST_FIELDS = `
   ... on ExternalPullRequest {
@@ -44,6 +45,8 @@ async function requestTeamworkGraph(query, variables, label) {
   }
 
   const result = await response.json();
+  const linked = recoverLinkedPage(result);
+  if (linked) return { jiraWorkItemLinkedExternalPullRequests: linked };
   if (result.errors?.length) {
     throw new Error(
       `Teamwork Graph failed while ${label}: ` +
@@ -55,43 +58,27 @@ async function requestTeamworkGraph(query, variables, label) {
 }
 
 export async function fetchProjectIssuePage(context, after = null, first = 10) {
-  const project = context.extension.project;
-  const spaceAri = `ari:cloud:jira:${context.cloudId}:project/${project.id}`;
-  const query = `
-    query contribution_project_work_items(
-      $spaceAri: ID!
-      $first: Int!
-      $after: String
-    ) {
-      jiraSpaceWorkItems(
-        spaceAri: $spaceAri
-        first: $first
-        after: $after
-      ) {
-        edges {
-          node {
-            ... on JiraWorkItem {
-              id
-              key
-              summary
-            }
-          }
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-      }
-    }
-  `;
-
-  const data = await requestTeamworkGraph(
-    query,
-    { spaceAri, first, after },
-    'fetching Jira work items'
-  );
-
-  return data.jiraSpaceWorkItems;
+  // Use Jira's development index to avoid one Graph call per unrelated ticket.
+  // Both transports enforce the current viewer's permissions.
+  const projectId = String(context.extension.project.id);
+  if (!/^\d+$/.test(projectId)) throw new Error('Missing Jira project ID.');
+  const body = {
+    jql: 'project = ' + projectId + ' AND development[pullrequests].all > 0 ORDER BY updated DESC',
+    fields: ['summary'], maxResults: first
+  };
+  if (after) body.nextPageToken = after;
+  const response = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  if (!response.ok) throw new Error('Jira development search returned ' + response.status);
+  const { issues, nextPageToken } = await response.json();
+  return {
+    edges: issues.map(issue => ({ node: {
+      id: 'ari:cloud:jira:' + context.cloudId + ':issue/' + issue.id,
+      key: issue.key, summary: issue.fields.summary
+    } })),
+    pageInfo: { hasNextPage: Boolean(nextPageToken), endCursor: nextPageToken || null }
+  };
 }
 
 export async function fetchIssueArtifactsPage(issueId, after = null, first = 25) {
@@ -101,7 +88,7 @@ export async function fetchIssueArtifactsPage(issueId, after = null, first = 25)
       $first: Int!
       $after: String
     ) {
-      jiraWorkItemDevelopmentArtifacts(
+      jiraWorkItemLinkedExternalPullRequests(
         id: $id
         first: $first
         after: $after
@@ -123,8 +110,8 @@ export async function fetchIssueArtifactsPage(issueId, after = null, first = 25)
   const data = await requestTeamworkGraph(
     query,
     { id: issueId, first, after },
-    'fetching Jira work item development artifacts'
+    'fetching linked pull requests'
   );
 
-  return data.jiraWorkItemDevelopmentArtifacts;
+  return data.jiraWorkItemLinkedExternalPullRequests;
 }

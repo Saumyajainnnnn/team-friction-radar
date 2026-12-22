@@ -524,6 +524,7 @@ function App() {
     setLoadingIssues(true);
     setIssueError('');
     const allContributions = [];
+    let incomplete = 0;
     let cursor = null;
     try {
       do {
@@ -531,9 +532,11 @@ function App() {
         if (!result || !Array.isArray(result.contributions)) {
           throw new Error('Contribution data response was incomplete.');
         }
+        incomplete += result.incomplete || 0;
         allContributions.push(...result.contributions);
         cursor = result.nextCursor || null;
       } while (cursor);
+      if (incomplete) setIssueError('Could not read pull requests for ' + incomplete + ' work item(s). Totals are partial.');
       setContributions(allContributions);
     } catch (error) {
       setIssueError(error.message);
@@ -691,11 +694,11 @@ function App() {
       ? 'inprogress'
       : 'default';
   const backfillStatusLabel = backfillJob?.status === 'complete'
-    ? 'Up to date'
+    ? (backfillJob.incompleteDiscovery ? 'Partial scan' : 'Up to date')
     : backfillJob?.status
       ? displayStatus(backfillJob.status)
       : 'Not started';
-  const metricValue = value => issueError ? `${value} partial` : value;
+  const metricValue = value => issueError && !value ? 'Unavailable' : issueError ? `${value} partial` : value;
   const backfillTotal = Number(backfillJob?.discoveredCount) || 0;
   const backfillProcessed = Number(backfillJob?.processedCount) || 0;
   const backfillFailed = Number(backfillJob?.failedCount) || 0;
@@ -862,7 +865,7 @@ function App() {
           </Stack>
         </Box>
 
-        <CodeContributionsPanel />
+        <CodeContributionsPanel records={contributions} />
 
         <Box
           backgroundColor="color.background.neutral"
@@ -877,7 +880,7 @@ function App() {
                 glyph: 'bitbucket-pullrequests'
               },
               {
-                label: 'Jira work items',
+                label: 'Work items with PRs',
                 value: contributions.length,
                 glyph: 'issue'
               },
@@ -896,7 +899,7 @@ function App() {
                 key={metric.label}
                 label={metric.label}
                 value={issueDataLoaded
-                  ? metricValue(metric.value)
+                  ? (metric.glyph === 'issue' && contributions.length ? contributions.length : metricValue(metric.value))
                   : '...'}
                 glyph={metric.glyph}
               />
@@ -952,7 +955,8 @@ function App() {
                 {backfillTotal > 0
                   ? `${backfillProcessed} of ${backfillTotal} processed`
                   : backfillJob
-                    ? 'Waiting for linked pull requests'
+                    ? (backfillJob.incompleteDiscovery ? 'Graph could not return all linked records.' :
+                      backfillJob.discoveryComplete ? 'No readable Bitbucket records' : 'Waiting for linked pull requests')
                     : 'No refresh run yet'}
               </Text>
               {backfillFailed > 0 && (
@@ -965,6 +969,9 @@ function App() {
               ariaLabel="Contribution synchronization progress"
               value={backfillProgress}
             />
+            {backfillJob?.incompleteDiscovery && (
+              <Text>Some Graph records were missing. Refresh contributions to check again.</Text>
+            )}
             {backfillError && (
               <SectionMessage
                 title="Synchronization needs attention"

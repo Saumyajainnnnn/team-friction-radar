@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Heading, Link, LoadingButton, Select, Stack, Text, xcss } from '@forge/react';
 import { requestJira, requestTeamworkGraph, view } from '@forge/bridge';
-import { query } from './graph';
-import { contributions } from './evidence';
+import { lookupPullRequests, developmentSummary } from './graph';
 
 const panelStyle = xcss({
   borderColor: 'color.border',
@@ -11,7 +10,7 @@ const panelStyle = xcss({
   borderWidth: 'border.width'
 });
 
-export default function CodeContributionsPanel() {
+export default function CodeContributionsPanel({ records = [] }) {
   const [items, setItems] = useState([]);
   const [selected, setSelected] = useState(null);
   const [rows, setRows] = useState([]);
@@ -31,10 +30,22 @@ export default function CodeContributionsPanel() {
       const project = extension.project.id;
       if (!cloudId || !/^\d+$/.test(project)) throw new Error();
       const jql = 'project = ' + project + ' ORDER BY updated DESC';
-      const response = await requestJira('/rest/api/3/search/jql?fields=summary,components&maxResults=100&jql=' + encodeURIComponent(jql));
+      let development;
+      try {
+        const fields = await requestJira('/rest/api/3/field');
+        if (fields.ok) development = (await fields.json()).find(field =>
+          field.schema?.custom?.endsWith(':devsummary') || field.name === 'Development'
+        )?.id;
+      } catch {
+        // The optional summary must never block the work item picker.
+      }
+      const extra = /^customfield_\d+$/.test(development) ? ',' + development : '';
+      const response = await requestJira('/rest/api/3/search/jql?fields=summary,components' + extra + '&maxResults=100&jql=' + encodeURIComponent(jql));
       if (!response.ok) throw new Error();
       const { issues } = await response.json();
       setItems(issues.map(({ id, key, fields }) => ({
+        key,
+        summary: developmentSummary(fields[development]),
         label: [key, ...(fields.components || []).map(c => c.name), fields.summary].join(' · '),
         value: 'ari:cloud:jira:' + cloudId + ':issue/' + id,
         href: siteUrl + '/browse/' + key
@@ -47,24 +58,21 @@ export default function CodeContributionsPanel() {
     }
   }
 
-  async function lookup(item) {
+  async function lookup(option) {
+    // Select may return only its label and value. Recover Jira metadata from
+    // the original viewer-scoped options rather than parsing the label.
+    const item = items.find(entry => entry.value === option?.value);
     setSelected(item);
     setRows([]);
     setMessage('');
     if (!item) return;
     setBusy(true);
     try {
-      const result = await requestTeamworkGraph(query, { id: item.value });
-      const requests = contributions(result);
-      setRows(requests);
-      if (result.data.requests.pageInfo?.hasNextPage) setMessage('Showing the first 25 linked pull requests.');
-      // Some connectors expose a relationship without granting access to the PR.
-      // Keep the Jira link available and never infer authors from the issue owner.
-      const hidden = result.data.requests.edges.some(edge => !/^https:\/\/[^/\s]+\//i.test(edge?.node?.url || ''));
-      if (hidden) setMessage('Some linked pull request details are unavailable. Open the work item above and check Development.');
-      else if (!requests.length) setMessage('No visible linked pull requests. Check connector coverage and graph permissions.');
+      const { rows, message } = await lookupPullRequests(requestTeamworkGraph, item, records);
+      setRows(rows);
+      setMessage(message);
     } catch {
-      setMessage('Teamwork Graph lookup failed. Check your graph access, then retry.');
+      setMessage('Graph could not load PR details. Open the Jira link above and check Development.');
     } finally {
       setBusy(false);
     }
@@ -100,6 +108,9 @@ export default function CodeContributionsPanel() {
           />
         )}
         {selected && <Link href={selected.href} openNewTab>{selected.label}</Link>}
+        {selected && !rows.length && (selected.summary || records.some(record => record.issue.key === selected.key)) &&
+          <Text>{selected.summary || 'Jira reports linked pull requests. Open Development on this work item to view them.'}</Text>}
+        {selected && !busy && !rows.length && <LoadingButton onClick={() => lookup(selected)}>Retry lookup</LoadingButton>}
         {message && <Text>{message}</Text>}
         {rows.map(row => (
           <Stack key={row.url} space="space.050">
