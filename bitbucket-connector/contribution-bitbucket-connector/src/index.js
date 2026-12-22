@@ -172,6 +172,9 @@ async function fetchPullRequestMetadata(record) {
         const canonicalUrl = getCanonicalPullRequestUrl(pullRequest, record);
         const authorProfile = resolveCanonicalBitbucketProfile(pullRequest.author);
         const authorProfileUrl = authorProfile.url;
+        const authorDisplayName = typeof pullRequest.author?.display_name === 'string'
+        ? pullRequest.author.display_name.trim()
+        : null;
         console.info('Resolved canonical Bitbucket pull-request URL.', {
             ...identity,
             canonicalUrl,
@@ -180,6 +183,7 @@ async function fetchPullRequestMetadata(record) {
         return {
             canonicalUrl,
             authorProfileUrl,
+            authorDisplayName,
             authorProfileLookupComplete: true
         };
     } catch (error) {
@@ -200,6 +204,7 @@ async function fetchDiffstat(record) {
     const {
         canonicalUrl,
         authorProfileUrl,
+        authorDisplayName,
         authorProfileLookupComplete
     } = await fetchPullRequestMetadata(record);
     let requestPath = route`/2.0/repositories/${record.workspace}/${record.repoSlug}/pullrequests/${record.pullRequestId}/diffstat`;
@@ -224,6 +229,7 @@ async function fetchDiffstat(record) {
         ...record,
         canonicalUrl,
         authorProfileUrl,
+        authorDisplayName,
         authorProfileLookupComplete,
         success: true,
         changedFiles

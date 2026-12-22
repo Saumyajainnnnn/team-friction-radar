@@ -27,6 +27,17 @@ const surfaceStyle = xcss({
   borderStyle: 'solid',
   borderWidth: 'border.width'
 });
+// Fixed card width keeps every landscape and spotlight card uniform across rows.
+const cardSurfaceStyle = xcss({
+  borderColor: 'color.border',
+  borderRadius: 'radius.large',
+  borderStyle: 'solid',
+  borderWidth: 'border.width',
+  width: '300px',
+  minWidth: '300px',
+  maxWidth: '300px',
+  overflow: 'hidden'
+});
 const markSurfaceStyle = xcss({
   borderColor: 'color.border',
   borderRadius: 'radius.large',
@@ -40,7 +51,12 @@ const delay = milliseconds => new Promise(resolve => setTimeout(resolve, millise
 const textValue = value => (
   typeof value === 'string' ? value : value?.target?.value || ''
 );
-const displayName = user => user?.name || user?.id || 'Unknown';
+// Keep card labels bounded so long ARIs or lists do not stretch or clip awkwardly.
+const truncateText = (value, maxLength = 32) => {
+  const text = String(value || '');
+  return text.length > maxLength ? `${text.slice(0, maxLength - 3)}...` : text;
+};
+const displayName =  user => user?.displayName || user?.name || user?.id || 'Unknown';
 const contributorKey = user => String(user?.id || displayName(user));
 const fileArea = path => path?.split('/')[0] || '(unknown area)';
 const uuidIdentifier = value => /^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$/i.test(
@@ -192,8 +208,8 @@ function collectPullRequests(contributions) {
 function makeContributorSummary(pullRequests) {
   const contributors = new Map();
 
-  const getContributor = user => {
-    const name = displayName(user);
+  const getContributor = (user, preferredName = null) => {
+    const name = preferredName || displayName(user);
     const key = contributorKey(user);
     if (!contributors.has(key)) {
       contributors.set(key, {
@@ -212,7 +228,10 @@ function makeContributorSummary(pullRequests) {
   for (const { pullRequest } of pullRequests) {
     const paths = (pullRequest.changedFiles || []).map(file => file.path);
     if (pullRequest.author) {
-      const author = getContributor(pullRequest.author);
+      const author = getContributor(
+        pullRequest.author,
+        pullRequest.authorDisplayName
+      );
       author.authored += 1;
       author.profileUrl = author.profileUrl ||
         getBitbucketProfileUrl(pullRequest.authorProfileUrl);
@@ -252,7 +271,11 @@ function makeAreaSummary(pullRequests) {
       summary.pullRequests.set(pullRequestKey(pullRequest), pullRequest);
       summary.linesAdded += Number(file.linesAdded) || 0;
       summary.linesRemoved += Number(file.linesRemoved) || 0;
-      if (pullRequest.author) summary.contributors.add(displayName(pullRequest.author));
+      if (pullRequest.author) {
+        summary.contributors.add(
+          pullRequest.authorDisplayName || displayName(pullRequest.author)
+        );
+      }
     }
   }
 
@@ -736,7 +759,7 @@ function App() {
         {
           key: 'author',
           content: pullRequest.author
-            ? displayName(pullRequest.author)
+            ? (pullRequest.authorDisplayName || displayName(pullRequest.author))
             : 'Not available'
         },
         {
@@ -970,13 +993,13 @@ function App() {
           {areas.length === 0 ? (
             <Text>No code activity is available yet.</Text>
           ) : (
-            <Inline space="space.200" shouldWrap>
+            <Inline space="space.200" shouldWrap alignBlock="stretch">
               {areas.map(area => (
                 <Box
                   key={area.name}
                   backgroundColor="color.background.neutral"
                   padding="space.300"
-                  xcss={surfaceStyle}
+                  xcss={cardSurfaceStyle}
                 >
                   <Stack space="space.200">
                     <Inline space="space.100" alignBlock="center">
@@ -994,7 +1017,7 @@ function App() {
                       value={area.pullRequestCount / maxAreaPullRequests}
                     />
                     <Text>
-                      Contributors in linked PRs: {area.contributorNames.join(', ') || 'Unknown'}
+                      Contributors in linked PRs: {truncateText(area.contributorNames.join(', ') || 'Unknown', 24)}
                     </Text>
                     <Inline space="space.100">
                       <Lozenge appearance="success">
@@ -1033,13 +1056,13 @@ function App() {
           {contributors.length === 0 ? (
             <Text>No contributor information is available yet.</Text>
           ) : (
-            <Inline space="space.200" shouldWrap>
+            <Inline space="space.200" shouldWrap alignBlock="stretch">
               {contributors.map(person => (
                 <Box
                   key={person.key}
                   backgroundColor="color.background.neutral"
                   padding="space.250"
-                  xcss={surfaceStyle}
+                  xcss={cardSurfaceStyle}
                 >
                   <Stack space="space.200">
                     <Inline space="space.150" alignBlock="center">
@@ -1055,10 +1078,10 @@ function App() {
                           {person.profileUrl
                             ? (
                               <Link href={person.profileUrl} openNewTab>
-                                {person.name}
+                                {truncateText(person.name, 22)}
                               </Link>
                             )
-                            : person.name}
+                            : truncateText(person.name, 22)}
                         </Heading>
                         <Text>{`${person.authored} authored PRs`}</Text>
                       </Stack>
@@ -1073,7 +1096,7 @@ function App() {
                     </Inline>
                     <Text>
                       Areas: {person.areas.length
-                        ? person.areas.join(', ')
+                        ? truncateText(person.areas.join(', '), 32)
                         : 'Not available'}
                     </Text>
                     <Button

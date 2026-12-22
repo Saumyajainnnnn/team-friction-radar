@@ -112,6 +112,7 @@ resolver.define('getContributionExplorerStatus', async ({ context, payload = {} 
         workspace: coordinates?.workspace || null,
         repoSlug: coordinates?.repoSlug || null,
         author: pullRequest.author || null,
+        authorDisplayName: stored?.authorDisplayName || null,
         authorProfileUrl: stored?.authorProfileUrl || null,
         reviewers: (pullRequest.reviewers || []).map(reviewer => ({
           approvalStatus: reviewer.approvalStatus,

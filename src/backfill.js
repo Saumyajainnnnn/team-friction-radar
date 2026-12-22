@@ -405,6 +405,7 @@ async function processRecords(job, records) {
       url: candidate.url,
       canonicalUrl: result.canonicalUrl,
       authorProfileUrl: result.authorProfileUrl || null,
+      authorDisplayName: result.authorDisplayName || null,
       authorProfileLookupComplete: result.authorProfileLookupComplete,
       changedFiles: result.changedFiles,
       repositoryUuid: result.repositoryUuid || null
