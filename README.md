@@ -151,6 +151,4 @@ forge lint
 
 ## Further Reading
 
-- [Contribution Explorer implementation and operations](IMPLEMENTATION_OVERVIEW.md)
-- [Integration and verification notes](INTEGRATIONS.md)
 - [Atlassian Forge documentation](https://developer.atlassian.com/platform/forge/)
